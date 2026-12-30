@@ -56,8 +56,10 @@
   }
 
   // First pass: every visible element, with what makes it stand out.
-  function survey(vw, vh) {
-    const view = { x: 0, y: 0, w: vw, h: vh };
+  // band: how much of the page to read, in window coordinates. The window itself by default.
+  function survey(vw, vh, band, scroller) {
+    const window_ = { x: 0, y: 0, w: vw, h: vh };
+    const view = band;
     let seen = 0;
 
     function visit(el, clip, bg, layer) {
@@ -69,13 +71,13 @@
       const contents = s.display === 'contents';
       const full = { x: b.left, y: b.top, w: b.width, h: b.height };
       const fixed = s.position === 'fixed' || s.position === 'sticky';
-      if (s.position === 'fixed') clip = view;
+      if (s.position === 'fixed') clip = window_;
       let mine = isect(full, clip);
       const own = !contents && s.visibility !== 'hidden' && area(mine) > 0;
       // Nothing of it can show if it is off screen and keeps its children inside.
       const clips = !contents && s.overflow !== 'visible' && el !== document.body;
       if (clips && !own && s.position !== 'fixed') return null;
-      const far = !contents && b.width > 0 && b.height > 0 && (b.top > vh + 1500 || b.bottom < -1500);
+      const far = !contents && b.width > 0 && b.height > 0 && (b.top > band.y + band.h + 1500 || b.bottom < band.y - 1500);
       if (far && s.position !== 'fixed') return null;
 
       const tag = el.tagName;
@@ -104,7 +106,7 @@
           node.text = true;
           if (!node.box) { const t = textBox(el); if (t) { node.full = t; node.rect = isect(t, clip); } }
         } else {
-          const inner = clips ? isect(clip, full) : clip;
+          const inner = el === scroller ? { x: full.x, y: band.y, w: full.w, h: band.h } : clips ? isect(clip, full) : clip;
           for (const c of childrenOf(el)) {
             const n = visit(c, inner, nextBg, z);
             if (!n) continue;
@@ -135,8 +137,11 @@
   function markRepeats(kids) {
     if (kids.length < 3) return;
     const groups = new Map();
+    const seen = new Map();
+    const first = (k) => `${k.tag}.${k.el.classList[0] || ''}`;
+    for (const k of kids) seen.set(first(k), (seen.get(first(k)) || 0) + 1);
     for (const k of kids) {
-      const sig = `${k.tag}.${k.el.classList[0] || ''}`;
+      const sig = seen.get(first(k)) > 1 ? first(k) : `${k.tag}.`;   // the one marked "active" still belongs
       if (!groups.has(sig)) groups.set(sig, []);
       groups.get(sig).push(k);
     }
@@ -144,6 +149,9 @@
       if (g.length < 3) continue;
       const w = g.map((k) => k.full.w).sort((a, b) => a - b)[g.length >> 1];
       const alike = g.filter((k) => Math.abs(k.full.w - w) < w * 0.25);
+      // Links in a bar are as wide as their words, but they stand in one line.
+      const line = g.filter((k) => Math.abs(k.full.y - g[0].full.y) < 3 && Math.abs(k.full.h - g[0].full.h) < 3 && k.full.h < 70);
+      if (alike.length < line.length) alike.splice(0, alike.length, ...line);
       if (alike.length >= 3) for (const k of alike) k.repeated = alike.length;
     }
   }
@@ -158,10 +166,11 @@
     return node.kids.some((k) => k.repeated >= 3 || (depth < 3 && hasRow(k, depth + 1)));
   }
 
-  function reduce(root, vw, vh) {
+  function reduce(root, vw, vh, bandH) {
     const viewArea = vw * vh;
     const parts = [];
     const sheets = [];
+    const loose = [];      // words that lie directly on the page
     let ground = rootBg();
 
 
@@ -214,7 +223,7 @@
       // A plain wrapper that nearly fills its parent adds a layer and says nothing.
       const plainBox = !u.box && !u.media && !u.text && !u.repeated;
       const roomy = parent ? a < area(parent.rect) * (plainBox ? 0.74 : 0.93) || floats : true;
-      const minArea = u.text || u.control ? 700 : 1100;
+      const minArea = u.repeated && u.text ? 420 : u.text || u.control ? 700 : 1100;
       const keep = !isBase && a >= minArea && r.w >= 22 && r.h >= 14 && score >= 3 && level <= MAX_LEVEL && roomy;
       let next = parent;
       if (keep) {
@@ -223,49 +232,71 @@
           el, els: u.chain.map((c) => c.el), face: u.face.el, rect: { ...r }, full: { ...u.face.full }, radius: Math.min(u.face.radius || u.chain.find((c) => c.radius)?.radius || 0, r.w / 2, r.h / 2),
           parent, level, kids: [], z: u.z, floats: lifted, sheet: sheet || null, top: u.top, sticky: u.sticky, box: u.box, media: u.media?.el || null, text: u.text,
           bg: u.face.bg, image: u.chain.some((c) => c.image) || pictureIn(u.inner, area(u.face.full)),
-          mark: u.mark, repeated: u.repeated, control: u.control, score, order: parts.length,
+          mark: u.mark, repeated: u.repeated, control: u.control, score, order: parts.length, words: [],
         };
         parts.push(next);
         parent?.kids.push(next);
+      }
+      // Remember where the words are, so that nothing gets lifted over them.
+      if ((u.text || u.control) && r.w > 3 && r.h > 3) {
+        const pad = u.text && !u.box ? [6, 4] : [Math.min(8, r.w / 6), Math.min(5, r.h / 6)];
+        const word = { x: r.x + pad[0], y: r.y + pad[1], w: r.w - 2 * pad[0], h: r.h - 2 * pad[1] };
+        if (word.w > 2 && word.h > 2) (next ? next.words : loose).push(word);
       }
       for (const k of u.inner.kids) walk(k, next, keep ? level + 1 : level, sheet);
     }
     for (const k of root.kids) walk(k, null, 1);
 
-    if (parts.length > MAX_PARTS) {
+    const most = Math.min(420, Math.round(MAX_PARTS * Math.max(1, bandH / vh * 0.75)));
+    if (parts.length > most) {
       const rank = [...parts].sort((p, q) => (q.floats - p.floats) || (area(q.rect) * (1 + q.score / 4) / (q.level + 1) - area(p.rect) * (1 + p.score / 4) / (p.level + 1)));
-      const keep = new Set(rank.slice(0, MAX_PARTS));
+      const keep = new Set(rank.slice(0, most));
       for (const p of parts) {
         while (p.parent && !keep.has(p.parent)) p.parent = p.parent.parent;
       }
+      for (const p of parts) if (!keep.has(p)) (p.parent ? p.parent.words : loose).push(...p.words);
       const kept = parts.filter((p) => keep.has(p));
       for (const p of kept) p.kids = [];
       for (const p of kept) { p.parent?.kids.push(p); }
       for (const p of kept) { p.level = p.parent ? p.parent.level + 1 : 1; }
-      return { parts: kept, sheets, ground };
+      return { parts: kept, sheets, ground, loose };
     }
-    return { parts, sheets, ground };
+    return { parts, sheets, ground, loose };
   }
 
-  function scan(vw, vh) {
+  // What scrolls: the page, or on app-like sites one big box inside it.
+  function findScroller(vw, vh) {
+    const page = document.scrollingElement || document.documentElement;
+    if (document.fullscreenElement) return null;
+    if (page.scrollHeight > page.clientHeight + 40 && !/hidden|clip/.test(getComputedStyle(page).overflowY)) return page;
+    for (let el of document.elementsFromPoint(vw / 2, vh / 2)) {
+      for (; el && el !== page; el = el.parentElement || el.getRootNode().host) {
+        if (el.scrollHeight > el.clientHeight + 40 && el.clientHeight > vh * 0.5 && el.clientWidth > vw * 0.4 && /auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) return el;
+      }
+    }
+    return null;
+  }
+
+  function scan(vw, vh, band = { x: 0, y: 0, w: vw, h: vh }, scroller = null) {
     const t = performance.now();
-    if (!document.body) return { parts: [], sheets: [], ms: 0 };
-    const { parts, sheets, ground } = reduce(survey(vw, vh), vw, vh);
+    if (!document.body) return { parts: [], sheets: [], loose: [], ms: 0 };
+    const { parts, sheets, ground, loose } = reduce(survey(vw, vh, band, scroller), vw, vh, band.h);
     // What is painted on top of what: floating layers last, then deeper parts.
     parts.sort((a, b) => a.z - b.z || a.level - b.level || a.order - b.order);
-    return { parts, sheets, ground, ms: performance.now() - t };
+    return { parts, sheets, ground, loose, ms: performance.now() - t };
   }
 
   // Where a known part is now, without reading the whole page again. Null if it isn't showing.
-  function whereIs(part, vw, vh) {
+  function whereIs(part, band) {
     const el = part.face?.isConnected ? part.face : part.els[0];
     if (!el.isConnected || !el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) return null;
     const b = el.getBoundingClientRect();
     const full = (part.text && !part.box && textBox(el)) || { x: b.left, y: b.top, w: b.width, h: b.height };
-    const rect = isect(full, { x: 0, y: 0, w: vw, h: vh });
+    const rect = isect(full, band);
     return area(rect) > 60 ? { full, rect } : null;
   }
 
   GM.scan = scan;
   GM.whereIs = whereIs;
+  GM.findScroller = findScroller;
 })();

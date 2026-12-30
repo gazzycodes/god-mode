@@ -22,7 +22,7 @@ export async function start({ width = 1440, height = 860, scale = 1, routes = {}
     args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars=false', ...args],
     ignoreDefaultArgs: ['--disable-extensions', '--hide-scrollbars'],
   });
-  const type = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webm: 'video/webm', png: 'image/png' };
+  const type = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webm: 'video/webm', svg: 'image/svg+xml', png: 'image/png' };
   for (const [host, file] of Object.entries(routes)) {
     await ctx.route((u) => u.host === host, (r) => {
       const p = new URL(r.request().url()).pathname;

@@ -38,7 +38,8 @@
   }
   vec4 surface(vec2 p){
     vec2 local = p+uHalf;
-    if(uMode==1) return texture(uOwn, local/(2.*uHalf));
+    if(uMode==1) return texture(uOwn, local/(2.*uHalf))*vec4(vec3(uDim),1.);
+    if(uMode==3) return vec4(uRegion.rgb*uDim, uRegion.a);
     vec2 q = uSrc + local/uK;
     vec2 uv = q/uView;
     vec2 g = fwidth(q)*.5;
@@ -138,11 +139,11 @@
   void main(){ float d=length(vP*vec2(.8,1.)); vec3 c=mix(vec3(.05,.085,.125),INK*.6,smoothstep(.1,1.25,d)); o=vec4(c,1.); }`;
 
   const FLOOR_VS = `${COMMON} in vec2 aQ; uniform mat4 uM; uniform vec2 uHalf; out vec2 vP; void main(){ vP=aQ*uHalf; gl_Position=uM*vec4(vP,0.,1.); }`;
-  const FLOOR_FS = `${COMMON} in vec2 vP; out vec4 o; uniform float uLift; uniform vec2 uView;
+  const FLOOR_FS = `${COMMON} in vec2 vP; out vec4 o; uniform float uLift, uCell; uniform vec2 uView;
   float grid(float step_, float w){ vec2 g=abs(fract(vP/step_-.5)-.5)*step_/fwidth(vP); return 1.-min(min(g.x,g.y)/w,1.); }
   void main(){
     float f = exp(-max(rbox(vP,uView*.5,0.),0.)/420.);
-    float a = (grid(48.,1.)*.07+grid(240.,1.2)*.16)*f*uLift;
+    float a = (grid(48.*uCell,1.)*.07+grid(240.*uCell,1.2)*.16)*f*uLift;
     o=vec4(ICE*a,a*.6);
   }`;
 
@@ -196,7 +197,7 @@
       this.canvas = canvas;
       const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
       if (!gl) throw new Error('no-webgl');
-      this.cam = { rx: 0, ry: 0, s: 1, x: 0, y: 0 };
+      this.cam = { rx: 0, ry: 0, s: 1, x: 0, y: 0, px: 0, py: 0 };
       this.quality = 1;
       this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
       this.p = {};
@@ -204,7 +205,7 @@
       this.quad = this.buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
       this.ring = this.buffer(this.ringData());
       this.lines = gl.createBuffer();
-      this.lineData = new Float32Array(150 * 32);
+      this.lineData = new Float32Array(420 * 32);
       this.shards = new Set();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -254,6 +255,7 @@
     load(bitmap, panels, vw, vh, fullW, fullH) {
       const gl = this.gl;
       this.unload();
+      this.floor = { x: 0, y: 0, w: vw, h: vh };
       Object.assign(this, { vw, vh, fullW, fullH, scale: bitmap.width / fullW });
       this.tex = this.texture(bitmap, { mip: true });
       this.map = this.texture(null, { nearest: true, w: bitmap.width, h: bitmap.height });
@@ -268,6 +270,7 @@
       this.bind(this.quad, 2);
       gl.uniform2f(u.uView, fullW, fullH);
       for (const n of panels) {
+        if (n.id > 250) break;
         const r = n.part.rect;
         gl.uniform4f(u.uRect, r.x, r.y, r.w, r.h);
         gl.uniform2f(u.uHalf, r.w / 2, r.h / 2);
@@ -307,32 +310,40 @@
 
     // ------------------------------------------------------------- the camera
 
+    // cam: { rx, ry } tilt, { s } scale, { px, py } the page point it turns around,
+    // { x, y } where that point sits, measured from the middle of the window.
+    static look(cam, vw, vh) {
+      const r = turn(cam.rx, cam.ry, 0), s = cam.s, D = DEPTH;
+      const back = (vx, vy, vz) => { vx -= cam.x; vy -= cam.y; return [(r[0] * vx + r[1] * vy + r[2] * vz) / s + cam.px, (r[3] * vx + r[4] * vy + r[5] * vz) / s + cam.py, (r[6] * vx + r[7] * vy + r[8] * vz) / s]; };
+      const eye = back(0, 0, D);
+      return {
+        r, s, eye,
+        project(x, y, z) {
+          x = (x - cam.px) * s; y = (y - cam.py) * s; z *= s;
+          const w = 1 - (r[2] * x + r[5] * y + r[8] * z) / D;
+          return { x: (r[0] * x + r[3] * y + r[6] * z + cam.x) / w + vw / 2, y: (r[1] * x + r[4] * y + r[7] * z + cam.y) / w + vh / 2, w };
+        },
+        // Where a point on screen meets the plane at height z, in page pixels.
+        pick(sx, sy, z) {
+          const q = back(sx - vw / 2, sy - vh / 2, 0);
+          const t = (z - eye[2]) / (q[2] - eye[2]);
+          return { x: eye[0] + (q[0] - eye[0]) * t, y: eye[1] + (q[1] - eye[1]) * t };
+        },
+      };
+    }
     aim() {
       const { cam, vw, vh } = this;
-      const r = turn(cam.rx, cam.ry, 0), s = cam.s, D = DEPTH;
-      this.R = r;
-      // page px -> centred, scaled, turned
-      const view = new Float32Array([r[0] * s, r[1] * s, r[2] * s, 0, r[3] * s, r[4] * s, r[5] * s, 0, r[6] * s, r[7] * s, r[8] * s, 0, 0, 0, 0, 1]);
-      const cx = -vw / 2, cy = -vh / 2;
-      for (let i = 0; i < 3; i++) view[12 + i] = view[i] * cx + view[4 + i] * cy;
-      view[12] += cam.x; view[13] += cam.y;
+      const v = this.view = Scene.look(cam, vw, vh);
+      const r = v.r, s = cam.s, D = DEPTH;
+      const m = new Float32Array([r[0] * s, r[1] * s, r[2] * s, 0, r[3] * s, r[4] * s, r[5] * s, 0, r[6] * s, r[7] * s, r[8] * s, 0, 0, 0, 0, 1]);
+      for (let i = 0; i < 3; i++) m[12 + i] = -m[i] * cam.px - m[4 + i] * cam.py;
+      m[12] += cam.x; m[13] += cam.y;
       // perspective where z = 0 is exactly the screen, pixel for pixel
-      const persp = new Float32Array([2 / vw, 0, 0, 0, 0, -2 / vh, 0, 0, 0, 0, -1 / 6000, -1 / D, 0, 0, 0, 1]);
-      this.V = mul(persp, view);
+      const persp = new Float32Array([2 / vw, 0, 0, 0, 0, -2 / vh, 0, 0, 0, 0, -1 / 9000, -1 / D, 0, 0, 0, 1]);
+      this.V = mul(persp, m);
     }
-    project(x, y, z) {
-      const V = this.V;
-      const w = V[3] * x + V[7] * y + V[11] * z + V[15];
-      return { x: ((V[0] * x + V[4] * y + V[8] * z + V[12]) / w * 0.5 + 0.5) * this.vw, y: (0.5 - (V[1] * x + V[5] * y + V[9] * z + V[13]) / w * 0.5) * this.vh, w };
-    }
-    // Where the pointer meets the plane at height z, in page pixels.
-    pick(sx, sy, z) {
-      const { R: r, cam, vw, vh } = this;
-      const back = (vx, vy, vz) => { vx -= cam.x; vy -= cam.y; const s = cam.s; return [(r[0] * vx + r[1] * vy + r[2] * vz) / s + vw / 2, (r[3] * vx + r[4] * vy + r[5] * vz) / s + vh / 2, (r[6] * vx + r[7] * vy + r[8] * vz) / s]; };
-      const a = back(0, 0, DEPTH), b = back(sx - vw / 2, sy - vh / 2, 0);
-      const t = (z - a[2]) / (b[2] - a[2]);
-      return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t };
-    }
+    project(x, y, z) { return this.view.project(x, y, z); }
+    pick(sx, sy, z) { return this.view.pick(sx, sy, z); }
     model(n) {
       const r = turn(n.rx, n.ry, n.rz), s = n.scale;
       return mul(this.V, new Float32Array([r[0] * s, r[1] * s, r[2] * s, 0, r[3] * s, r[4] * s, r[5] * s, 0, r[6] * s, r[7] * s, r[8] * s, 0, n.x + n.w / 2 + n.dx, n.y + n.h / 2 + n.dy, n.z, 1]));
@@ -403,7 +414,8 @@
       gl.uniform4f(u.uVeil, ...(n.veil || NONE));
       gl.uniform1f(u.uLight, this.light || 0);
       gl.uniform1f(u.uReal, Math.max(n.hot, n.grab) * 0.94);
-      if (n.mode) {
+      if (n.mode === 3) gl.uniform4f(u.uRegion, ...n.region);
+      else if (n.mode) {
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, n.own); gl.activeTexture(gl.TEXTURE0);
         if (n.mode === 2) gl.uniform4f(u.uRegion, ...n.region);
       }
@@ -431,12 +443,12 @@
       if (lift > 0.02) {
         P = this.p.floor;
         gl.useProgram(P.p);
-        gl.uniformMatrix4fv(P.u.uM, false, mul(this.V, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, this.vw / 2, this.vh / 2, -46, 1])));
-        gl.uniform2f(P.u.uHalf, this.vw * 1.5, this.vh * 1.9); gl.uniform2f(P.u.uView, this.vw, this.vh); gl.uniform1f(P.u.uLift, lift);
+        gl.uniformMatrix4fv(P.u.uM, false, mul(this.V, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, this.floor.x + this.floor.w / 2, this.floor.y + this.floor.h / 2, -46, 1])));
+        gl.uniform2f(P.u.uHalf, this.floor.w / 2 + 900 / this.cam.s, this.floor.h / 2 + 900 / this.cam.s); gl.uniform2f(P.u.uView, this.floor.w, this.floor.h); gl.uniform1f(P.u.uCell, this.cam.s < 0.34 ? 4 : 1); gl.uniform1f(P.u.uLift, lift);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
-      const order = panels.filter((n) => !n.gone && n.alpha > 0.004 && n.w > 0.5 && n.h > 0.5).sort((a, b) => a.z - b.z || a.id - b.id);
+      const order = panels.filter((n) => !n.gone && n.alpha > 0.004 && n.w > 0.5 && n.h > 0.5 && this.onScreen(n)).sort((a, b) => a.z - b.z || a.id - b.id);
       if (fancy && lift > 0.05) this.drawLines(order, lift);
 
       const { panel, rim } = this.p;
@@ -449,6 +461,7 @@
       const use = (P2, buf, size) => { if (current !== P2) { gl.useProgram(P2.p); this.bind(buf, size); current = P2; } };
       for (const n of order) {
         const M = this.model(n);
+        if (n.photo) n.matrix = M;
         if (n.lift > 0.02) {
           use(rim, this.ring, 4);
           const u = rim.u;
@@ -482,18 +495,30 @@
       }
     }
 
+    // A rough check that keeps far-away parts of a long page from costing anything.
+    onScreen(n) {
+      if (n.w * n.h * this.cam.s ** 2 < 2) return false;
+      let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+      for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const q = this.view.project(n.x + n.dx + cx * n.w, n.y + n.dy + cy * n.h, n.z);
+        if (q.w < 0.05) return true;
+        l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y);
+      }
+      return r > -90 && l < this.vw + 90 && b > -90 && t < this.vh + 90;
+    }
+
     // Thin struts from each lifted part back to where it came from.
     drawLines(order, lift) {
       const gl = this.gl, d = this.lineData;
       let i = 0;
       for (const n of order) {
         if (!n.id || i + 32 > d.length) continue;
-        const base = n.up ? n.up.z : 0;
+        const base = n.up ? n.up.z : 0, bx = n.up ? n.up.ax : 0, by = n.up ? n.up.ay : 0;
         const a = (0.07 + 0.12 * n.near + 0.55 * n.hot) * n.lift * n.alpha;
         const ins = Math.min(5, n.radius * 0.3 + 1);
         for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
           const lx = cx ? n.w - ins : ins, ly = cy ? n.h - ins : ins;
-          d.set([n.x + lx, n.y + ly, base, a * 0.35, n.x + n.dx + lx, n.y + n.dy + ly, n.z, a], i);
+          d.set([n.x - n.ax + bx + lx, n.y - n.ay + by + ly, base, a * 0.35, n.x + n.dx + lx, n.y + n.dy + ly, n.z, a], i);
           i += 8;
         }
       }

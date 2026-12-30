@@ -25,7 +25,17 @@ async function exactness() {
     const before = await shot(p);
     await inside(p, () => { GM.keepSharp = true; });
     await hold(p); await opened(p); await sleep(500);
-    await inside(p, () => { const L = GM.lens.state; for (const n of L.nodes) Object.assign(n, { z: 0, lift: 0, near: 0, hot: 0, dim: 1 }); Object.assign(GM.lens.scene.cam, { rx: 0, ry: 0, s: 1, x: 0, y: 0 }); globalThis._raf = requestAnimationFrame; GM.lens.hud.visible(false); GM.lens.hud.el.hud.style.display = 'none'; const S = GM.lens.scene; const d = S.draw.bind(S); S.draw = () => { for (const n of L.nodes) Object.assign(n, { z: 0, lift: 0, near: 0, hot: 0, dim: 1 }); Object.assign(S.cam, { rx: 0, ry: 0, s: 1, x: 0, y: 0 }); d(L.nodes, 0, false); }; S.draw(); });
+    // Hold every part flat in its own place and look straight at it: this must be the page again.
+    await inside(p, () => {
+      const L = GM.lens.state, S = GM.lens.scene, d = S.draw.bind(S);
+      GM.lens.hud.visible(false); GM.lens.hud.el.hud.style.display = 'none';
+      S.draw = () => {
+        for (const n of L.nodes) { Object.assign(n, { z: 0, lift: 0, near: 0, hot: 0, dim: 1 }); if (n.part) { n.x = n.fx + n.ox; n.y = n.fy + n.oy; } }
+        Object.assign(S.cam, { rx: 0, ry: 0, s: 1, x: 0, y: 0, px: L.vw / 2, py: L.vh / 2 }); S.aim();
+        d(L.nodes, 0, false);
+      };
+      S.draw();
+    });
     await sleep(400);
     const flat = await shot(p);
     await inside(p, () => { delete GM.lens.scene.draw; GM.lens.hud.el.hud.style.display = ''; });
@@ -66,6 +76,7 @@ async function living() {
   t.sort((a, b) => a - b);
   const o = await inside(p, () => GM.perf.opens.map((x) => x.scan).sort((a, b) => a - b)[6]);
   say('key down to page lifting, middle of 12', `${t[6]} ms (170 ms of it is the hold itself)`);
+  say('working out where everything fits', `${(await inside(p, () => GM.perf.stand)).toFixed(0)} ms`);
   say('reading the page for parts', `${o.toFixed(1)} ms`);
   say('memory growth over 8 more holds', `${((await heap()) - h0).toFixed(1)} MB`);
   await p.mouse.move(600, 400);
@@ -73,6 +84,13 @@ async function living() {
   const f = await inside(p, async () => { const a = GM.perf.frames.length; await new Promise((r) => setTimeout(r, 1200)); const c = GM.perf.frames.map((x) => x.cpu).sort((x, y) => x - y); return { still: GM.perf.frames.length - a, mid: c[c.length >> 1], p95: c[Math.floor(c.length * 0.95)] }; });
   say('frames drawn in 1.2 s while lifted and still', f.still);
   say('our own work per frame', `${f.mid.toFixed(1)} ms middle, ${f.p95.toFixed(1)} ms worst 5% (16.7 ms is the budget for 60 a second)`);
+  for (let i = 0; i < 4; i++) await p.keyboard.press('Digit1');
+  await sleep(4000);
+  const g = await inside(p, async () => { GM.perf.frames.length = 0; const n = GM.lens.state.nodes.length; await new Promise((r) => setTimeout(r, 1200)); return { n, still: GM.perf.frames.length }; });
+  await p.mouse.move(500, 300); await sleep(700);
+  const c = await inside(p, () => { const c = GM.perf.frames.map((x) => x.cpu).sort((x, y) => x - y); return [c[c.length >> 1], c[Math.floor(c.length * 0.95)]]; });
+  say('zoomed far out: parts, frames drawn while still', `${g.n}, ${g.still}`);
+  say('our own work per frame there', `${c[0].toFixed(1)} ms middle, ${c[1].toFixed(1)} ms worst 5%`);
   await letGo(p); await closed(p);
   await r.stop();
 }

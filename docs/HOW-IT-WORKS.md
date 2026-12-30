@@ -11,6 +11,7 @@
 | `src/lens/scan.js` | on first hold | Turns thousands of elements into a few dozen parts a person would recognise |
 | `src/lens/name.js` | on first hold | What to call a part, and how to find it again tomorrow |
 | `src/lens/scene.js` | on first hold | WebGL: panels, glass, struts, shatter |
+| `src/lens/view.js` | on first hold | How far to stand back so everything fits, and keeping parts off each other's words |
 | `src/lens/hud.js` | on first hold | The words and buttons on top |
 | `src/lens/lens.js` | on first hold | Motion, gestures, making and undoing changes |
 
@@ -19,6 +20,15 @@
 Lifting works on a picture of the tab, drawn in a canvas above the page. The real page keeps running underneath, untouched, so letting go can't break it: the canvas is simply removed. This also means video, canvas drawings, embedded frames and shadow DOM all lift like anything else.
 
 An "owner map" the size of the page records which part each pixel belongs to. Each panel draws only its own pixels, and shows glass where a child was lifted out of it.
+
+## Fitting, zooming, moving around
+
+All lifted panels stay parallel to the page, so seen from the camera each one is the page made a little bigger around one point. `view.js` uses that to answer its questions with plain rectangles:
+
+- `fit()` finds the largest size at which every part stays inside the window and clear of the bars, for the four most extreme tilts. In between, the camera slides between those four positions.
+- `untangle()` looks for lifted parts that would lie over words that were readable before. Those are held over their own place, and lowered if that isn't enough. Everything else drifts freely, which is what makes it look deep.
+
+Zooming out shows page that was never on screen, so there is no picture of it. `sketch()` in `lens.js` draws those parts from what the browser already has loaded: words, pictures, colours. Pictures the browser won't let a script read are laid over the panel as elements instead. If you move far from where the page really is, the page scrolls along, so pages that load more as you scroll keep doing so.
 
 ## What stays
 

@@ -59,9 +59,11 @@
     // A shelf is called by its own heading, not by the first thing on it.
     const items = part.kids?.filter((k) => k.repeated).map((k) => k.els[0]) || [];
     const shelf = items.length >= 3;
+    // Nor is a page called by a heading halfway down it.
+    const lower = (part.kids || []).filter((k) => k.rect.y > part.rect.y + part.rect.h * 0.25).map((k) => k.els[0]);
     for (const h of all(last, 'h1,h2,h3,h4,[role=heading],legend,caption,#title,#video-title,.title')) {
       const t = tidy(h.innerText);
-      if (t && visible(h) && !(shelf && items.some((i) => i.contains(h)))) return t;
+      if (t && visible(h) && !(shelf && items.some((i) => i.contains(h))) && !lower.some((k) => k.contains(h))) return t;
     }
     if (shelf) return `Row of ${items.length}`;
     const img = last.querySelector?.('img[alt]:not([alt=""])');
@@ -71,12 +73,12 @@
   }
 
   function describe(part) {
-    if (part.words) return part.words;
+    if (part.called) return part.called;
     const kind = kindOf(part);
     let title = titleOf(part);
     if (title.length > 44) title = title.slice(0, 42).replace(/\s\S*$/, '') + '…';
     const cap = kind[0].toUpperCase() + kind.slice(1);
-    return (part.words = { kind, name: title || cap, titled: !!title });
+    return (part.called = { kind, name: title || cap, titled: !!title });
   }
 
   // ------------------------------------------------------------- addressing

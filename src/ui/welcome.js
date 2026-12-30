@@ -12,7 +12,7 @@
       ['Hold this key', 'It’s the one under Esc. Keep it down and this messy page comes apart.'],
       ['Now throw the yellow pop-up away', 'Keep holding the key. Grab the pop-up with the mouse and flick it off, like dealing a card.'],
       ['Let go of the key', 'The page comes back together without it.'],
-      ['It’s gone for good', 'Reload any site and what you threw out stays out. Try the ads here too, or go and fix a site you use every day.'],
+      ['It’s gone for good', 'Reload any site and what you threw out stays out. Try the ads here too, or go and fix a site you use every day. While you hold the key, press 1 to step back and see more of a long page, and 2 to come closer.'],
     ][step];
     if (step === 0 && key.code !== 'Backquote') words[1] = 'Keep it down and this messy page comes apart.';
     $('title').textContent = words[0];

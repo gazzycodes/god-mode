@@ -2,7 +2,7 @@
 // into a page the first time it is needed, hold a site's look in place where the page
 // can't wipe it, and open the lesson after install.
 
-const LENS = ['src/lens/scan.js', 'src/lens/name.js', 'src/lens/scene.js', 'src/lens/hud.js', 'src/lens/lens.js'];
+const LENS = ['src/lens/scan.js', 'src/lens/name.js', 'src/lens/scene.js', 'src/lens/view.js', 'src/lens/hud.js', 'src/lens/lens.js'];
 const CAPTURE_GAP = 510;   // Chrome allows two pictures a second
 
 let lastCapture = 0;

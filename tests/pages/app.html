@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Inbox</title>
+<!-- An app whose frame stays put while a list in the middle scrolls. -->
+<style>*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;font:15px system-ui;background:#10151b;color:#dfe8ee}
+body{display:grid;grid-template-columns:210px 1fr}#side{background:#0b1015;padding:18px;display:flex;flex-direction:column;gap:8px}#side a{padding:9px 12px;border-radius:8px;background:#16202a}
+main{display:flex;flex-direction:column;min-height:0}header{padding:16px 22px;border-bottom:1px solid #25323d;font-size:19px}
+#list{overflow:auto;flex:1;padding:12px 22px}.mail{display:block;padding:14px 16px;border:1px solid #25323d;border-radius:10px;margin:0 0 10px;background:#141c24}.mail b{display:block;margin-bottom:4px}</style>
+<nav id="side"><b>Letters</b><a>Inbox</a><a>Sent</a><a>Drafts</a></nav><main><header>Inbox</header><div id="list"></div></main>
+<script>const l=document.getElementById('list');for(let i=1;i<=90;i++){const a=document.createElement('article');a.className='mail';a.innerHTML=`<b>Letter number ${i}</b>A short line about what letter ${i} says.`;l.append(a)}</script>

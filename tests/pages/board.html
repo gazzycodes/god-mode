@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Board</title>
+<!-- Hard case: a wide dark dashboard. Sticky bar full of links at the very top, small labels
+     tight above big headings, buttons low in their cards, a photo behind everything, a tab on
+     the right edge, and four screens of cards below. All invented. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1110;color:#f2f2f0;font:15px/1.5 "Inter","Segoe UI",system-ui,sans-serif}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 500px at 30% 0,#33473f,transparent),radial-gradient(700px 500px at 95% 40%,#26322e,transparent)}
+.wrap{max-width:1290px;margin:0 auto;padding:0 20px}
+.top{position:sticky;top:0;z-index:50;background:rgba(18,24,22,.92)}.top .wrap{display:flex;align-items:center;gap:26px;height:60px}
+.logo{width:120px;height:34px;border-radius:6px;background:linear-gradient(90deg,#d08b1d,#f0c14b);color:#201400;font-weight:800;display:grid;place-items:center}
+.top nav{display:flex;gap:20px;flex:1}.top a{color:#eee;text-decoration:none;font-weight:600;font-size:14px}.top a.on{color:#f0b429}
+.icon{width:34px;height:34px;border-radius:9px;border:1px solid #3b4a45;background:none;color:#eee}.big{background:#d08b1d;border:0;border-radius:9px;color:#1a1000;font-weight:700;height:44px;padding:0 24px;font-size:15px}
+.eyebrow{font-size:12px;letter-spacing:.12em;color:#b9c4bf;margin-top:24px}h1{font-weight:500;font-size:31px;margin:0 0 34px}
+.card{border:1px solid #33403b;border-radius:14px;background:rgba(32,40,37,.72);padding:16px 20px;margin-bottom:26px}
+.card h3{margin:0 0 6px;font-size:17px}.pill{background:#d08b1d;border:0;border-radius:22px;height:42px;padding:0 18px;font-weight:700;margin:12px 20px 0 0}.quiet{background:none;border:0;color:#ddd;font-size:15px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.three .card{display:flex;gap:16px;align-items:center}.three p{margin:0;color:#c5cfca}.three i{width:26px;height:26px;border:2px solid #d08b1d;border-radius:7px}.three u{margin-left:auto;width:28px;height:28px;border-radius:50%;border:1px solid #4a5a54}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;padding:26px;gap:44px}.cols h2{font-weight:500;font-size:20px;margin:0}.cols .n{font-size:33px;line-height:1.2;margin-top:12px}.meter{height:7px;border-radius:4px;background:linear-gradient(90deg,#d08b1d 43%,#39453f 43%);margin-top:10px}
+.steps div{padding:6px 12px;border-radius:7px;color:#aab5b0}.steps .now{background:#36413d;color:#fff;border-left:2px solid #d08b1d}.next small{display:block;color:#c5cfca;line-height:1.1}.next b{font-weight:500;font-size:23px;line-height:1.25;display:block}
+.tab{position:fixed;right:0;top:420px;width:32px;height:104px;border:1px solid #3b4a45;border-right:0;border-radius:10px 0 0 10px;background:#18201d;writing-mode:vertical-rl;display:grid;place-items:center;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.grid img{width:100%;border-radius:9px;display:block;aspect-ratio:4/3;object-fit:cover}
+</style></head><body>
+<header class="top"><div class="wrap"><div class="logo">HARBOR</div><nav><a class="on" href="/a">Quay</a><a href="/b">Boats</a><a href="/c">Moorings</a><a href="/d">Tides</a><a href="/e">Weather</a><a href="/f">Crew</a><a href="/g">Fuel</a><a href="/h">Repairs</a><a href="/i">Lost and found</a></nav><button class="icon">◔</button><button class="icon">⚙</button><button class="big">Log a boat</button></div></header>
+<div class="wrap"><div class="eyebrow">NORTH QUAY, WEDNESDAY</div><h1>Boats and tides</h1>
+<section class="card"><h3>Fog expected after sunset</h3>Small boats should be back behind the wall by seven. The lamp on the east pier is being repaired, so follow the green buoys on the way in tonight.<div><button class="pill">Ring the bell</button><button class="quiet">Hide</button></div></section>
+<div class="three"><div class="card"><i></i><div><h3>Ferry</h3><p>Leaves at ten past two</p></div><u></u></div><div class="card"><i></i><div><h3>Crane</h3><p>Free until Friday</p></div><u></u></div><div class="card"><i></i><div><h3>Night watch</h3><p>Ines and Otto, from nine.</p></div><u></u></div></div>
+<section class="card cols"><div><h2>Water in the basin</h2>Measured at the steps, one hour before high tide.<div class="n">2.4 m</div>Rising slowly<div class="meter"></div></div>
+<div class="steps"><div>Heron, berth 1</div><div>Marigold, berth 2</div><div>Old Tom, berth 4</div><div class="now">Second Wind, berth 5</div><div>Pickle, berth 7</div><div>Juniper, berth 8</div><div>Sandpiper, berth 9</div></div>
+<div class="next"><small>Arriving</small><b>The Second Wind</b>Twelve metres, two people and a dog, asking for a berth with power.<div><button class="pill">Give berth 5 →</button></div></div></section>
+<h1>Lunch at the quay</h1><div class="grid" id="g"></div></div><div class="tab">Radio</div>
+<script>
+const other=new URLSearchParams(location.search).get('photos');
+document.getElementById('g').innerHTML=Array.from({length:24},(_,i)=>`<article class="card"><img alt="Dish ${i+1}" src="${other||''}/dish.svg?${i}"><h3>Dish number ${i+1}</h3>Served ${40+i*3} times this week</article>`).join('');
+</script></body></html>

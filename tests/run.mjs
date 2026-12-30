@@ -1,13 +1,18 @@
 // Plays with the extension the way a person would, in a real Chrome, on pages that copy
 // the things that usually break tools like this.   node tests/run.mjs [name ...]
-import { start, inside, hold, letGo, opened, closed, fling, spot, sleep } from './rig.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { start, inside, hold, letGo, opened, closed, fling, spot, sleep, ROOT } from './rig.mjs';
+import { survey, settle, MICE } from './geometry.mjs';
 
 const only = process.argv.slice(2);
 const results = [];
 const tests = {};
-const URLS = { tube: 'https://www.youtube.com', news: 'https://news.test', churn: 'https://churn.test', shadow: 'https://shadow.test', strict: 'https://strict.test', dialog: 'https://dialog.test', frame: 'https://frame.test', long: 'https://long.test' };
+const URLS = { tube: 'https://www.youtube.com', news: 'https://news.test', churn: 'https://churn.test', shadow: 'https://shadow.test', strict: 'https://strict.test', dialog: 'https://dialog.test', frame: 'https://frame.test', long: 'https://long.test', board: 'https://board.test', dark: 'https://dark.test', app: 'https://app.test' };
 const CSP = { 'content-security-policy': "default-src 'none'; style-src 'none'; img-src 'none'; script-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'; frame-ancestors 'none'" };
-const routes = { 'www.youtube.com': 'tube.html', 'news.test': 'news.html', 'churn.test': 'churn.html', 'shadow.test': 'shadow.html', 'strict.test': { file: 'strict.html', headers: CSP }, 'dialog.test': 'dialog.html', 'frame.test': 'frame.html', 'embed.test': 'inner.html', 'long.test': 'long.html' };
+const routes = { 'www.youtube.com': 'tube.html', 'news.test': 'news.html', 'churn.test': 'churn.html', 'shadow.test': 'shadow.html', 'strict.test': { file: 'strict.html', headers: CSP }, 'dialog.test': 'dialog.html', 'frame.test': 'frame.html', 'embed.test': 'inner.html', 'long.test': 'long.html', 'board.test': 'board.html', 'dark.test': 'tube-dark.html', 'app.test': 'app.html', 'pics.test': 'board.html' };
 const SIZE = { width: 1180, height: 720 };
 
 const ok = (t, name, pass, note = '') => { results.push({ t, name, pass: !!pass }); console.log(`${pass ? '  ok  ' : ' FAIL '} ${t}: ${name}${note !== '' ? `  [${typeof note === 'string' ? note : JSON.stringify(note)}]` : ''}`); };
@@ -30,7 +35,10 @@ async function lift(page) {
   return up;
 }
 async function land(page) { await letGo(page); const r = await closed(page); await sleep(120); return r; }
+// A test machine draws in software and can fall far behind: aim once things have come to rest.
+const rest = async (page) => { for (let i = 0; i < 60 && !(await inside(page, () => !!GM.lens.state?.idle)); i++) await sleep(50); };
 async function throwPart(page, match, big = 0) {
+  await rest(page);
   const at = await spot(page, match);
   if (!at) return false;
   await page.mouse.move(at.x, at.y); await sleep(160);
@@ -95,6 +103,9 @@ tests.tube = async (rig, t) => {
 tests.news = async (rig, t) => {
   const p = await visit(rig, URLS.news);
   await lift(p);
+  const title = await spot(p, '(p) => p.els[0].localName === "h2" && !!p.els[0].closest("[role=dialog]")');
+  await p.mouse.move(title.x, title.y); await sleep(300);
+  ok(t, 'pointing at a pop-up by its title picks the whole pop-up', await inside(p, () => !!GM.lens.state.over?.part.els.some((e) => e.getAttribute('role') === 'dialog')));
   ok(t, 'throws the pop-up', await throwPart(p, '(p) => p.els.some((e) => e.getAttribute("role") === "dialog")'));
   await land(p);
   ok(t, 'the dimming sheet goes with it', !(await visible(p, '#gate-83121')), (await edits(p))[0].at);
@@ -350,12 +361,190 @@ tests.shapes = async (rig, t) => {
   }
 };
 
+// ------------------------------------------------ everything fits, and you can move around
+
+// Drive the drawing by hand, so the numbers don't depend on how fast this machine draws.
+async function liftByHand(page) {
+  await inside(page, () => { GM.byHand = true; });
+  await hold(page);
+  for (let i = 0; i < 120; i++) { if (await inside(page, () => !!GM.lens?.hud?.host.isConnected)) { await settle(page, 110); return true; } await sleep(40); }
+  return false;
+}
+const landByHand = async (page) => { await inside(page, () => { GM.byHand = false; }); return land(page); };
+const cam = (page) => inside(page, () => { const L = GM.lens.state, c = GM.lens.scene.cam; return { s: c.s, fit: L.fit.s, px: c.px, py: c.py, view: !!L.view, percent: GM.lens.hud.el.percent.textContent, y: scrollY, wide: innerWidth }; });
+const button = (page, act) => inside(page, (a) => { const r = GM.lens.hud.el.bar.querySelector(`[data-act=${a}]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; }, act);
+
+const SIZES = [[1890, 920], [420, 640], [900, 1500], [3440, 1300], [700, 500], [1400, 380]];
+async function fits(rig, t, sizes, set) {
+  for (const [w, h] of sizes) {
+    let out = 0, under = 0, hidden = 0, words = 0, drift = 1e9, who = '';
+    for (const u of ['board', 'dark', 'news', 'long']) {
+      const p = await rig.ctx.newPage();
+      await p.setViewportSize({ width: w, height: h });
+      await p.goto(URLS[u]); await sleep(150);
+      if (set) await set(p, URLS[u]);
+      await p.mouse.move(w / 2, h / 2);
+      if (!(await liftByHand(p))) { ok(t, `lifts ${u} at ${w} x ${h}`, false); await p.close(); continue; }
+      for (const [i, [x, y]] of MICE.entries()) {
+        await p.mouse.move(x * w, y * h);
+        await inside(p, () => { const L = GM.lens.state; L.over = L.leaf = null; });
+        await settle(p, 90);
+        const g = await survey(p);
+        if (g.out > out) { out = g.out; who = `${u} ${g.who}`; }
+        under += g.under; if (!i) { hidden += g.hidden.length; words += g.words; drift = Math.min(drift, g.drift); }
+      }
+      await landByHand(p); await p.close();
+    }
+    ok(t, `${w} x ${h}: nothing leaves the window or slips under the bars, wherever the mouse is`, out === 0 && under === 0, out ? `${out}px ${who}` : `${under} under`);
+    ok(t, `${w} x ${h}: words stay readable, and it is still 3D`, hidden <= words * 0.03 && drift > 6, `${hidden} of ${words} words hidden, parts float ${drift}px or more`);
+  }
+}
+tests.fit1 = (rig, t) => fits(rig, t, SIZES.slice(0, 2));
+tests.fit2 = (rig, t) => fits(rig, t, SIZES.slice(2, 4));
+tests.fit3 = (rig, t) => fits(rig, t, SIZES.slice(4));
+// Someone who has the page itself zoomed in or out in Chrome.
+const chromeZoom = (rig, z) => async (p, url) => { await rig.sw.evaluate(async ([u, z]) => { const [tab] = await chrome.tabs.query({ url: `${u}/*` }); await chrome.tabs.setZoom(tab.id, z); }, [url, z]); await sleep(250); };
+tests.fit4 = async (rig, t) => { for (const z of [0.67, 1.5]) { ok(t, `with Chrome's own zoom at ${z * 100}%`, true); await fits(rig, t, [[1500, 850]], chromeZoom(rig, z)); } };
+tests.fit5 = (rig, t) => fits(rig, t, [[1280, 720]]);
+
+tests.zoom = async (rig, t) => {
+  const p = await visit(rig, URLS.board);
+  await p.mouse.move(590, 330);
+  await liftByHand(p);
+  const at0 = await cam(p);
+  for (const a of ['zoom-out', 'zoom-in', 'fit']) { const b = await button(p, a); if (b.w < 34 || b.h < 30) ok(t, `${a} is big enough to press`, false, b); }
+  const press = async (a) => { const b = await button(p, a); await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.up(); await settle(p, 110); };
+  await press('zoom-out'); const out = await cam(p);
+  ok(t, 'the − button zooms out and says how far', out.s < at0.s * 0.85 && out.percent === `${Math.round(out.s * 100)}%`, out.percent);
+  await press('zoom-in'); const back = await cam(p);
+  ok(t, 'the + button comes back and stops where everything fits', Math.abs(back.s - at0.fit) < 0.004, back.percent);
+  await press('zoom-in'); await press('zoom-in'); const near = await cam(p);
+  ok(t, 'and goes closer from there', near.s >= 1, near.percent);
+  await press('fit'); const fit = await cam(p);
+  ok(t, 'Fit goes back to the whole window', !fit.view && Math.abs(fit.s - at0.s) < 0.004);
+  await p.keyboard.press('Digit2'); await p.keyboard.press('Digit2'); await settle(p, 110);
+  const key = await cam(p);
+  ok(t, 'the 2 key does the same', key.s > fit.s * 1.3, key.percent);
+  await p.keyboard.press('Digit3'); await settle(p, 110);
+  // Ctrl and scroll: what is under the pointer stays under the pointer
+  const m = { x: 300, y: 300 };
+  await p.mouse.move(m.x, m.y); await settle(p, 90);
+  const under = () => inside(p, (m) => { const q = GM.lens.scene.pick(m.x, m.y, 0); return [q.x, q.y]; }, m);
+  const a = await under();
+  await p.keyboard.down('Control'); for (let i = 0; i < 4; i++) { await p.mouse.wheel(0, -120); await sleep(30); } await p.keyboard.up('Control'); await settle(p, 160);
+  const b = await under(), c = await cam(p);
+  ok(t, 'Ctrl and scroll zooms toward the pointer', c.s > at0.s * 1.5 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 14, `${c.percent}, moved ${Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]))}px`);
+  ok(t, 'and Chrome does not zoom the page itself', c.wide === at0.wide && (await rig.sw.evaluate(async () => { const [x] = await chrome.tabs.query({ url: 'https://board.test/*' }); return chrome.tabs.getZoom(x.id); })) === 1);
+  // scroll alone still picks a bigger part
+  await p.keyboard.press('Digit3'); await settle(p, 110);
+  const s0 = await cam(p), dish = await spot(p, '(p) => p.parent?.parent && p.rect.w > 60');
+  await p.mouse.move(dish.x, dish.y); await settle(p, 40);
+  const small = await inside(p, () => GM.lens.state.over?.part.level); await p.mouse.wheel(0, -120); await sleep(60); await settle(p, 20);
+  ok(t, 'scrolling over a part still picks the bigger part', (await inside(p, () => GM.lens.state.over?.part.level)) < small && (await cam(p)).s === s0.s);
+  // throwing works at any zoom
+  await p.keyboard.press('Digit2'); await p.keyboard.press('Digit2'); await settle(p, 160);
+  const card = await spot(p, '(p) => /Fog expected/.test(p.els[0].textContent) && p.els[0].localName === "section"');
+  await p.mouse.move(card.x, card.y); await settle(p, 30);
+  await fling(p, card, { x: card.x + 320, y: card.y - 60 }); await settle(p, 60);
+  ok(t, 'throwing works while zoomed in', (await edits(p)).length === 1 && /Fog expected/.test((await edits(p))[0].name), (await edits(p)).map((e) => e.name));
+  await p.keyboard.press('KeyZ'); await settle(p, 90);
+  ok(t, 'and so does Undo', (await edits(p)).length === 0);
+  ok(t, 'letting go puts the page back where it was', (await landByHand(p)) && (await p.evaluate(() => scrollY)) === 0);
+  ok(t, 'no errors', p.errors.length === 0, p.errors);
+  await p.close();
+};
+
+tests.roam = async (rig, t) => {
+  const p = await visit(rig, URLS.dark);
+  await p.evaluate(() => { window.__felt = []; for (const e of ['mousedown', 'contextmenu', 'auxclick', 'wheel']) addEventListener(e, (x) => __felt.push(x.type)); });
+  await p.mouse.move(700, 400);
+  await liftByHand(p);
+  const parts = await inside(p, () => GM.lens.state.nodes.length);
+  for (let i = 0; i < 4; i++) await p.keyboard.press('Digit1'); await settle(p, 160);
+  const far = await inside(p, () => GM.lens.state.nodes.length);
+  ok(t, 'zooming out reaches parts further down the page', far > parts * 1.5, [parts, far]);
+  ok(t, 'and they are drawn, not empty', await inside(p, () => GM.lens.state.nodes.filter((n) => n.part && !n.gone && n.part.words.length && n.mode === 3).length === 0));
+  const shelf = '(p) => p.els.some((e) => e.localName === "ytd-rich-section-renderer")';
+  const s = await spot(p, shelf);
+  ok(t, 'the Shorts shelf, below the window, is in view now', !!s && s.y < 700, s);
+  ok(t, 'the page itself has not scrolled', (await p.evaluate(() => scrollY)) === 0);
+  // its heading belongs to the shelf
+  const head = await inside(p, () => { const n = GM.lens.state.nodes.find((x) => x.part?.els.some((e) => e.localName === 'ytd-rich-section-renderer')); const c = GM.lens.scene.project(n.x + n.w * 0.7, n.y + 20, n.z); return { x: c.x, y: c.y }; });
+  await p.mouse.move(head.x, head.y); await settle(p, 40);
+  const isShelf = () => inside(p, () => !!GM.lens.state.over?.part.els.some((e) => e.localName === 'ytd-rich-section-renderer'));
+  for (let i = 0; i < 4 && !(await isShelf()); i++) { await p.mouse.wheel(0, -120); await sleep(300); await settle(p, 10); }
+  await fling(p, head, { x: head.x - 320, y: head.y - 60 }); await settle(p, 90);
+  ok(t, 'it can be thrown from up here', (await edits(p)).length === 1 && /^ytd-rich-section-renderer.*shorts/.test((await edits(p))[0].at.sel), (await edits(p)).map((e) => e.at.sel));
+  // moving around with the right button
+  await p.keyboard.press('Digit3'); await settle(p, 120); await p.keyboard.press('Digit2'); await settle(p, 120);
+  const a = await cam(p);
+  await p.mouse.move(600, 500); await p.mouse.down({ button: 'right' }); await p.mouse.move(600, 260, { steps: 6 }); await p.mouse.up({ button: 'right' }); await settle(p, 160);
+  const b = await cam(p);
+  ok(t, 'dragging with the right button moves around', b.py - a.py > 120, [Math.round(a.py), Math.round(b.py)]);
+  for (let i = 0; i < 12; i++) { await p.keyboard.press('PageDown'); await settle(p, 12); } await settle(p, 160);
+  const c = await cam(p);
+  ok(t, 'going far down takes the real page along', c.y > 600, c.y);
+  ok(t, 'the page felt none of it', (await p.evaluate(() => __felt.length)) === 0, await p.evaluate(() => __felt));
+  const top = await inside(p, () => { const L = GM.lens.state; return L.view.py - L.vh / 2; });
+  await landByHand(p);
+  const y = await p.evaluate(() => scrollY), end = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  ok(t, 'letting go lands on what you were looking at', y > 600 && Math.abs(y - Math.min(end, c.y + top)) < 150, [Math.round(c.y + top), y, end]);
+  ok(t, 'no errors', p.errors.length === 0, p.errors);
+  await p.close();
+};
+
+// A page whose middle scrolls and not the window itself, like mail and chat.
+tests.app = async (rig, t) => {
+  const p = await visit(rig, URLS.app);
+  await p.mouse.move(700, 400);
+  await liftByHand(p);
+  const parts = await inside(p, () => GM.lens.state.nodes.length);
+  for (let i = 0; i < 4; i++) await p.keyboard.press('Digit1'); await settle(p, 160);
+  ok(t, 'zooming out shows the rest of an inner list', (await inside(p, () => GM.lens.state.nodes.length)) > parts * 1.3, [parts, await inside(p, () => GM.lens.state.nodes.length)]);
+  await p.keyboard.press('Digit3'); await settle(p, 90); await p.keyboard.press('Digit2');
+  for (let i = 0; i < 6; i++) { await p.keyboard.press('PageDown'); await settle(p, 12); } await settle(p, 160);
+  await landByHand(p);
+  ok(t, 'and lands where you were looking', (await p.evaluate(() => document.getElementById('list').scrollTop)) > 400, await p.evaluate(() => document.getElementById('list').scrollTop));
+  ok(t, 'the frame around it stayed put', (await p.evaluate(() => scrollY)) === 0 && (await p.evaluate(() => document.getElementById('side').getBoundingClientRect().y)) === 0);
+  ok(t, 'no errors', p.errors.length === 0, p.errors);
+  await p.close();
+};
+
+// The files of the first version, put to use, then replaced in the same folder.
+tests.keep = async (_rig, t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gm-old-'));
+  execSync(`git archive e42c26b manifest.json src assets | tar -x -C ${JSON.stringify(dir)}`, { cwd: ROOT });
+  const rig = await start({ ...SIZE, routes, ext: dir });
+  try {
+    ok(t, 'starts from version 0.1.0', (await rig.sw.evaluate(() => chrome.runtime.getManifest().version)) === '0.1.0');
+    let p = await visit(rig, URLS.churn);
+    await rig.sw.evaluate(() => chrome.storage.local.set({ prefs: { key: { code: 'F2', label: 'F2' } } }));
+    await sleep(200);
+    await p.keyboard.down('F2'); await opened(p); await inside(p, () => { GM.quality = 0.4; }); await sleep(700);
+    ok(t, 'removes something with it', await throwPart(p, '(p) => p.els.some((e) => e.dataset.testid === "upgrade-promo")'));
+    await p.keyboard.up('F2'); await closed(p); await sleep(300);
+    const was = await rig.sw.evaluate(() => chrome.storage.local.get());
+    for (const f of ['src', 'assets', 'manifest.json']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+    await rig.sw.evaluate(() => setTimeout(() => chrome.runtime.reload(), 50)).catch(() => {});
+    await sleep(2500);
+    const sw = rig.ctx.serviceWorkers().at(-1);
+    ok(t, 'the new version is running', (await sw.evaluate(() => chrome.runtime.getManifest().version)) !== '0.1.0', await sw.evaluate(() => chrome.runtime.getManifest().version));
+    ok(t, 'every change and setting is still there', JSON.stringify(await sw.evaluate(() => chrome.storage.local.get())) === JSON.stringify(was), Object.keys(was));
+    p._gm = null;
+    await p.keyboard.down('F2');
+    ok(t, 'the tab that was open lifts with the same key, in the new way', (await opened(p)) && (await inside(p, () => !!GM.lens.hud.el.zoom)));
+    await p.keyboard.up('F2'); await closed(p);
+    await p.reload(); await sleep(400);
+    ok(t, 'and what was removed stays gone', !(await visible(p, '[data-testid=upgrade-promo]')) && (await visible(p, '[data-testid=tile-orders]')));
+  } finally { await rig.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+};
+
 const names = (only.length ? only : Object.keys(tests)).filter((n) => tests[n]);
 const queue = [...names];
 async function worker() {
   while (queue.length) {
     const n = queue.shift();
-    const rig = await start({ ...SIZE, routes });
+    const rig = await start({ ...SIZE, routes, scale: n === 'fit5' ? 2 : 1 });
     try { await tests[n](rig, n); } catch (e) { ok(n, `stopped: ${e.message.split('\n')[0]}`, false); }
     await rig.stop();
   }

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "God Mode",
   "short_name": "God Mode",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Hold one key and any website lifts apart in 3D. Throw out what you don't want, move what you do, let go. It stays that way.",
   "author": "URUJ Labs",
   "minimum_chrome_version": "123",

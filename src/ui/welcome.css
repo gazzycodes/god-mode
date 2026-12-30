@@ -17,7 +17,10 @@ body{margin:0;background:#f7f4ec;color:#1d1b16;font:17px/1.5 Georgia,"Times New 
 .popup h2{font-size:27px}.popup p{margin:10px 0 18px}.popup .fake{display:block;background:#1d1b16;color:#fff;font-weight:700;padding:14px;border-radius:8px}.popup small{display:block;margin-top:12px;text-decoration:underline;color:#5d5320}
 /* The coach */
 god-mode-coach{position:fixed;inset:auto auto 26px 26px;margin:0;width:356px;padding:24px 26px 26px;border-radius:16px;background:rgba(7,13,20,.97);border:1px solid rgba(169,230,255,.5);box-shadow:0 18px 60px rgba(0,0,0,.5)}
-god-mode-coach.lifted{pointer-events:none}
+/* While the page is lifted it stands at the side, clear of the page and the bar below it. */
+god-mode-coach.lifted{pointer-events:none;inset:34% auto auto 18px;width:218px;padding:18px 20px 20px}
+.lifted h1{font-size:20px}.lifted p{font-size:14.5px;line-height:1.4}.lifted .steps{margin-bottom:13px}
+@media (max-width:1180px){god-mode-coach.lifted{inset:auto auto 108px 14px}}
 god-mode-coach h1{font-size:25px;line-height:1.15;font-weight:600;color:#fff}
 god-mode-coach p{margin-top:9px;color:#c3dbe6;font-size:16px}
 .steps{display:flex;gap:7px;margin-bottom:16px}.steps i{height:4px;flex:1;border-radius:2px;background:rgba(169,230,255,.2)}.steps i.on{background:var(--ice)}

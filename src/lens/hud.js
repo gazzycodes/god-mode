@@ -20,7 +20,8 @@
   `;
 
   const HUD = `
-  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  canvas.gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .photos{position:absolute;inset:0;overflow:hidden;pointer-events:none}.photos canvas{position:absolute;left:0;top:0;transform-origin:0 0;backface-visibility:visible}
   .hud{position:absolute;inset:0;opacity:0;transition:opacity .16s ease-out;pointer-events:none}
   .hud.on{opacity:1}
   .tl{position:absolute;left:26px;top:22px;padding-left:16px}
@@ -30,11 +31,16 @@
   .stats b{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
   .tr{position:absolute;right:26px;top:22px;display:flex;gap:10px;align-items:center}
   .foot{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
-  .hints{display:flex;gap:22px;padding:11px 20px;border-radius:12px;background:rgba(6,11,17,.86);border:1px solid rgba(169,230,255,.22);color:#c4dfeb;white-space:nowrap}
+  .bar{display:flex;align-items:center;border-radius:13px;background:rgba(6,11,17,.9);border:1px solid rgba(169,230,255,.26);max-width:97vw}
+  .hints{display:flex;gap:20px;padding:0 20px;color:#c4dfeb;white-space:nowrap}
+  .zoom{display:flex;gap:7px;align-items:center;padding:7px 8px 7px 14px;border-left:1px solid rgba(169,230,255,.22)}
+  .zoom button{padding:0 11px}.zoom .sign{font-size:19px;line-height:1;margin-top:-2px}
+  .zoom output{min-width:47px;text-align:center;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
   .hints b{color:#fff;font-weight:600;margin-right:6px}
-  .note{display:flex;gap:10px;align-items:center;padding:9px 9px 9px 18px;border-radius:13px;background:rgba(6,11,17,.94);border:1px solid rgba(169,230,255,.4);max-width:min(860px,94vw)}
+  .note{display:flex;gap:10px;align-items:center;padding:7px 14px 7px 20px}
+  .noted .hints{display:none}
   .note[hidden]{display:none}
-  .note .what{margin-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+  .note .what{margin-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(420px,34vw)}
   .note .what b{font-weight:600;color:#fff}
   .note{animation:rise .24s cubic-bezier(.2,.9,.25,1.1) both}
   .tag{position:absolute;left:0;top:0;min-width:150px;max-width:330px;padding:10px 14px 11px;border-radius:3px 11px 11px 11px;background:rgba(6,11,17,.9);border:1px solid rgba(169,230,255,.5);will-change:transform;opacity:0;transition:opacity .1s,border-color .12s}
@@ -63,8 +69,11 @@
   .grip.over{background:#fff}
   @keyframes grow{from{transform:scaleY(0)}}
   @keyframes rise{from{opacity:0;transform:translateY(10px)}}
-  @media (max-width:980px){.hints .wide{display:none}}
-  @media (max-width:640px){.hints{flex-wrap:wrap;justify-content:center;gap:4px 18px;width:92vw;white-space:normal}.tl{left:14px;top:14px}.site{font-size:19px}.tr{right:14px;top:14px}.note{flex-wrap:wrap}}
+  @media (max-width:1240px){.hints .wide{display:none}}
+  @media (max-width:900px){.bar{flex-direction:column}.hints{padding:10px 18px 2px;gap:16px;font-size:13px}.hints b{margin-right:5px}.zoom{border-left:0;padding-left:8px}}
+  @media (max-width:900px) and (max-height:520px){.hints{display:none}}
+  @media (max-width:640px){.hints .more{display:none}}
+  @media (max-width:640px){.tl{left:14px;top:14px}.site{font-size:19px}.tr{right:14px;top:14px}.foot{bottom:12px}.noted .zoom{display:none}.zoom kbd,.tr kbd{display:none}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
 
@@ -111,31 +120,33 @@
   function createHud() {
     const { host, root } = shell('god-mode-hud', HUD);
     const wrap = document.createElement('div');
-    wrap.innerHTML = `<canvas></canvas><div class="face hud">
+    wrap.innerHTML = `<canvas class="gl"></canvas><div class="photos"></div><div class="face hud">
       <svg class="lead"><path/><circle r="3.5"/></svg>
       <div class="tl"><div class="site"></div><div class="stats"></div></div>
       <div class="ring"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="20"/></svg></div>
       <div class="grip" data-act="size">${ICON.size}</div>
       <div class="tag"><div class="name"></div><div class="meta"></div><div class="acts"></div></div>
       <div class="tr"></div>
-      <div class="foot"><div class="note" hidden></div><div class="hints"></div></div>
+      <div class="foot"><div class="bar"><div class="note" hidden></div><div class="hints"></div>
+        <div class="zoom"><button data-act="zoom-out" aria-label="Zoom out"><span class="sign">−</span><kbd>1</kbd></button><output>100%</output><button data-act="zoom-in" aria-label="Zoom in"><span class="sign">+</span><kbd>2</kbd></button><button data-act="fit">Fit <kbd>3</kbd></button></div></div></div>
     </div>`;
     root.append(...wrap.childNodes);
     const $ = (s) => root.querySelector(s);
-    const el = { hud: $('.hud'), site: $('.site'), stats: $('.stats'), tr: $('.tr'), note: $('.note'), hints: $('.hints'), tag: $('.tag'), name: $('.tag .name'), meta: $('.tag .meta'), acts: $('.tag .acts'), ring: $('.ring'), grip: $('.grip'), path: $('.lead path'), dot: $('.lead circle'), lead: $('.lead') };
+    const el = { bar: $('.bar'), zoom: $('.zoom'), percent: $('output'), tl: $('.tl'), hud: $('.hud'), site: $('.site'), stats: $('.stats'), tr: $('.tr'), note: $('.note'), hints: $('.hints'), tag: $('.tag'), name: $('.tag .name'), meta: $('.tag .meta'), acts: $('.tag .acts'), ring: $('.ring'), grip: $('.grip'), path: $('.lead path'), dot: $('.lead circle'), lead: $('.lead') };
     let over = null;
+    let noteTimer = 0;
 
     const set = (node, html) => { if (node._html !== html) { node.innerHTML = html; node._html = html; } };
 
     return {
-      host, root, canvas: $('canvas'), el, set,
+      host, root, canvas: $('canvas.gl'), photos: $('.photos'), el, set,
       show: () => show(host), hide: () => hide(host),
       visible: (on) => el.hud.classList.toggle('on', on),
       cursor: (c) => { if (host._c !== c) { host.style.setProperty('cursor', c, 'important'); host._c = c; } },
       header(site, stats) { set(el.site, esc(site)); set(el.stats, stats); },
       buttons(html) { set(el.tr, html); },
       hints(html) { set(el.hints, html); },
-      note(html) { el.note.hidden = !html; if (html && el.note._html !== html) { set(el.note, html); el.note.style.animation = 'none'; void el.note.offsetWidth; el.note.style.animation = ''; } },
+      note(html) { el.note.hidden = !html; el.bar.classList.toggle('noted', !!html); clearTimeout(noteTimer); if (html) noteTimer = setTimeout(() => this.note(''), 9000); if (html && el.note._html !== html) { set(el.note, html); el.note.style.animation = 'none'; void el.note.offsetWidth; el.note.style.animation = ''; } },
       ring(x, y, mode) {
         el.ring.className = `ring ${x == null ? '' : 'on'} ${mode || ''}`;
         if (x != null) el.ring.style.transform = `translate(${x}px,${y}px)`;
@@ -168,6 +179,13 @@
           if (r.width && x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 3 && y <= r.bottom + 3) return b;
         }
         return null;
+      },
+      // What the page has to stay clear of. The two buttons at the top come and go, so
+      // their place is kept free from the start.
+      boxes(vw, vh) {
+        const a = el.tl.getBoundingClientRect(), b = el.bar.getBoundingClientRect();
+        const room = Math.min(vw * 0.44, 320);
+        return [{ l: 0, t: 0, r: a.right, b: a.bottom, top: true }, { l: vw - room, t: 0, r: vw, b: 62, top: true }, { l: b.left, t: b.top, r: b.right, b: vh, top: false }];
       },
       inTag(x, y) { if (!el.tag.classList.contains('pinned')) return false; const r = el.tag.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; },
       hover(b) { if (over === b) return; over?.classList.remove('over', 'down'); over = b; b?.classList.add('over'); },

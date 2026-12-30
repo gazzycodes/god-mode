@@ -20,10 +20,17 @@ By URUJ Labs. A Chrome extension, early version.
 | Drag a part and set it down | it moves there |
 | Click a part | buttons: remove it, remove all like it, pick a bigger or smaller part, and a handle to resize it |
 | Scroll over a part | pick the bigger thing around it, or the smaller thing inside it |
+| `1` / `2`, the − and + buttons, or `Ctrl` and scroll | zoom out to see more of a long page, or closer. This never changes Chrome's own zoom |
+| `3`, or the Fit button | back to the whole window |
+| Drag with the right button, scroll over empty space, or the arrow keys | move around. The rest of the page is drawn as you reach it |
 | `Z` | undo |
-| Let go | back to the normal page, with your changes |
+| Let go | back to the normal page, with your changes, at the spot you were looking at |
 
 In a text box, hold `Ctrl` as well. The toolbar button does the same without holding anything, lists every change on the site, and can switch them off or bring everything back.
+
+## Updating
+
+Put the new files over the old ones **in the same folder**, then press the round arrow on God Mode's card in `chrome://extensions`. Chrome ties your saved changes to the folder, so a new folder starts empty.
 
 ## Privacy
 
