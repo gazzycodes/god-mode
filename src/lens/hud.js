@@ -64,6 +64,7 @@
   @keyframes grow{from{transform:scaleY(0)}}
   @keyframes rise{from{opacity:0;transform:translateY(10px)}}
   @media (max-width:980px){.hints .wide{display:none}}
+  @media (max-width:640px){.hints{flex-wrap:wrap;justify-content:center;gap:4px 18px;width:92vw;white-space:normal}.tl{left:14px;top:14px}.site{font-size:19px}.tr{right:14px;top:14px}.note{flex-wrap:wrap}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
 

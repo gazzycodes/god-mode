@@ -313,6 +313,43 @@ tests.long = async (rig, t) => {
   await p.close();
 };
 
+tests.update = async (rig, t) => {
+  const p = await visit(rig, URLS.strict);
+  await lift(p); await land(p);
+  await rig.sw.evaluate(() => setTimeout(() => chrome.runtime.reload(), 50)).catch(() => {});
+  await sleep(2500);
+  p._gm = null;
+  await hold(p); await sleep(200);
+  ok(t, 'after an update, tabs that were already open still work', await opened(p));
+  await letGo(p); await sleep(700);
+  ok(t, 'and land cleanly, with one copy of everything', await p.evaluate(() => !document.querySelector('god-mode-hud')));
+  await p.close();
+};
+
+tests.calm = async (rig, t) => {
+  const p = await visit(rig, URLS.news);
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await lift(p); await sleep(400);
+  ok(t, 'people who asked for less motion get no tilt', await inside(p, () => GM.lens.scene.cam.rx === 0 && GM.lens.scene.cam.ry === 0 && GM.lens.state.calm));
+  ok(t, 'removing still works', await throwPart(p, '(p) => p.els.some((e) => e.getAttribute("role") === "dialog")'));
+  ok(t, 'without the shattering', await inside(p, () => GM.lens.scene.shards.size === 0));
+  await land(p); await p.close();
+};
+
+tests.shapes = async (rig, t) => {
+  for (const [w, h, dir] of [[420, 640, 'ltr'], [1180, 720, 'rtl'], [1900, 1000, 'ltr']]) {
+    const p = await visit(rig, URLS.long);
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate((d) => { document.documentElement.dir = d; }, dir); await sleep(200);
+    ok(t, `lifts at ${w} x ${h}, ${dir}`, await lift(p));
+    const at = await spot(p, '(p) => p.els.some((e) => e.id === "row-3")');
+    await p.mouse.move(at.x, at.y); await sleep(250);
+    ok(t, 'points at the right row', await inside(p, () => GM.lens.state.over?.part.els.some((e) => e.id === 'row-3')));
+    ok(t, 'no button or label falls off the screen', await inside(p, () => { const out = []; for (const s of ['tag', 'hints', 'site']) { const r = GM.lens.hud.el[s].getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) out.push(s); } return out.join() || 'fine'; }) === 'fine');
+    await land(p);
+    await p.close();
+  }
+};
+
 const names = (only.length ? only : Object.keys(tests)).filter((n) => tests[n]);
 const queue = [...names];
 async function worker() {

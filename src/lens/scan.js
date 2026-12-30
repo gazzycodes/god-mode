@@ -89,7 +89,7 @@
         el, full, rect: mine, own, tag, fixed: s.position === 'fixed', sticky: s.position === 'sticky', top, z,
         media: MEDIA.has(tag), text: false, box: own && hasBox(s, bg),
         mark: LANDMARK.has(tag) || ROLES.test(el.getAttribute('role') || ''),
-        custom: tag.includes('-'), control: CONTROL.has(tag) || el.getAttribute('role') === 'button',
+        custom: tag.includes('-'), inline: s.display === 'inline', control: CONTROL.has(tag) || el.getAttribute('role') === 'button',
         radius: parseFloat(s.borderTopLeftRadius) || 0, radiusPct: s.borderTopLeftRadius.endsWith('%'),
         size: parseFloat(s.fontSize), kids: [], repeated: 0,
         bg: alphaOf(s.backgroundColor) > 0.5 ? s.backgroundColor : bg, bgOwn: s.backgroundColor, image: own && s.backgroundImage !== 'none' && area(mine) < vw * vh * 0.75,
@@ -100,7 +100,7 @@
       const nextBg = painted ? '' : alphaOf(s.backgroundColor) > 0.5 ? s.backgroundColor : bg;
 
       if (!node.media && !node.control) {
-        if (own && hasOwnText(el)) {
+        if (own && (tag === 'PRE' || hasOwnText(el))) {
           node.text = true;
           if (!node.box) { const t = textBox(el); if (t) { node.full = t; node.rect = isect(t, clip); } }
         } else {
@@ -118,7 +118,10 @@
       }
       return node;
     }
-    const root = visit(document.body, view, rootBg(), 0) || { kids: [] };
+    // In fullscreen the rest of the page still has a size, but nobody can see it.
+    const stage = document.fullscreenElement;
+    const root = visit(stage || document.body, view, stage ? 'rgb(0, 0, 0)' : rootBg(), 0) || { kids: [] };
+    if (stage) return root;
     // Things a page hangs directly off <html> (cookie bars, chat bubbles).
     for (const c of document.documentElement.children) {
       if (c === document.body || c === document.head) continue;
@@ -149,7 +152,7 @@
   // only units that carry weight.
   // A frame around a photo is the photo, whatever the frame itself is made of.
   function pictureIn(node, whole, depth = 0) {
-    return node.kids.some((k) => (k.media && area(k.rect) > whole * 0.85) || (depth < 2 && pictureIn(k, whole, depth + 1)));
+    return node.kids.some((k) => (k.media && area(k.full) > whole * 0.85) || (depth < 2 && pictureIn(k, whole, depth + 1)));
   }
   function hasRow(node, depth) {
     return node.kids.some((k) => k.repeated >= 3 || (depth < 3 && hasRow(k, depth + 1)));
@@ -159,6 +162,8 @@
     const viewArea = vw * vh;
     const parts = [];
     const sheets = [];
+    let ground = rootBg();
+
 
     function unitOf(node) {
       const chain = [node];
@@ -172,7 +177,7 @@
         box: chain.some((c) => c.box), media: chain.find((c) => c.media), text: n.text,
         mark: chain.some((c) => c.mark), custom: chain.some((c) => c.custom), control: chain.some((c) => c.control),
         fixed: chain.some((c) => c.fixed), sticky: chain.some((c) => c.sticky), top: chain.some((c) => c.top),
-        repeated: Math.max(...chain.map((c) => c.repeated)), z: Math.max(...chain.map((c) => c.z)), size: n.size,
+        repeated: Math.max(...chain.map((c) => c.repeated)), z: Math.max(...chain.map((c) => c.z)), size: n.size, inline: n.inline && chain.length === 1,
       };
     }
 
@@ -191,6 +196,7 @@
       }
       const lifted = floats || !!sheet || !!parent?.floats;
       const isBase = !lifted && r.w > vw * 0.8 && r.h > vh * 0.8 && !u.media;
+      if (isBase && alphaOf(u.face.bg) > 0.5) ground = u.face.bg;
       let score = 0;
       if (u.box) score += 3;
       if (u.media) score += 3;
@@ -202,10 +208,12 @@
       // A shelf: something with a row of alike things in it.
       if (!isBase && a < viewArea * 0.7 && u.inner.kids.length > 1 && hasRow(u.inner, 0)) score += 2;
       if (u.control) score += 2;
-      if (u.text) score += u.size >= 20 ? 3 : 1.5;
+      if (u.text) score += u.inline ? 0 : u.size >= 20 ? 3 : 1.5;
       if (u.inner.kids.length > 1) score += 0.5;
       if (a > viewArea * 0.02) score += 1;
-      const roomy = parent ? a < area(parent.rect) * 0.93 || floats : true;
+      // A plain wrapper that nearly fills its parent adds a layer and says nothing.
+      const plainBox = !u.box && !u.media && !u.text && !u.repeated;
+      const roomy = parent ? a < area(parent.rect) * (plainBox ? 0.74 : 0.93) || floats : true;
       const minArea = u.text || u.control ? 700 : 1100;
       const keep = !isBase && a >= minArea && r.w >= 22 && r.h >= 14 && score >= 3 && level <= MAX_LEVEL && roomy;
       let next = parent;
@@ -214,7 +222,7 @@
         next = {
           el, els: u.chain.map((c) => c.el), face: u.face.el, rect: { ...r }, full: { ...u.face.full }, radius: Math.min(u.face.radius || u.chain.find((c) => c.radius)?.radius || 0, r.w / 2, r.h / 2),
           parent, level, kids: [], z: u.z, floats: lifted, sheet: sheet || null, top: u.top, sticky: u.sticky, box: u.box, media: u.media?.el || null, text: u.text,
-          bg: u.face.bg, image: u.chain.some((c) => c.image) || pictureIn(u.inner, a),
+          bg: u.face.bg, image: u.chain.some((c) => c.image) || pictureIn(u.inner, area(u.face.full)),
           mark: u.mark, repeated: u.repeated, control: u.control, score, order: parts.length,
         };
         parts.push(next);
@@ -234,19 +242,30 @@
       for (const p of kept) p.kids = [];
       for (const p of kept) { p.parent?.kids.push(p); }
       for (const p of kept) { p.level = p.parent ? p.parent.level + 1 : 1; }
-      return { parts: kept, sheets };
+      return { parts: kept, sheets, ground };
     }
-    return { parts, sheets };
+    return { parts, sheets, ground };
   }
 
   function scan(vw, vh) {
     const t = performance.now();
     if (!document.body) return { parts: [], sheets: [], ms: 0 };
-    const { parts, sheets } = reduce(survey(vw, vh), vw, vh);
+    const { parts, sheets, ground } = reduce(survey(vw, vh), vw, vh);
     // What is painted on top of what: floating layers last, then deeper parts.
     parts.sort((a, b) => a.z - b.z || a.level - b.level || a.order - b.order);
-    return { parts, sheets, ms: performance.now() - t };
+    return { parts, sheets, ground, ms: performance.now() - t };
+  }
+
+  // Where a known part is now, without reading the whole page again. Null if it isn't showing.
+  function whereIs(part, vw, vh) {
+    const el = part.face?.isConnected ? part.face : part.els[0];
+    if (!el.isConnected || !el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) return null;
+    const b = el.getBoundingClientRect();
+    const full = (part.text && !part.box && textBox(el)) || { x: b.left, y: b.top, w: b.width, h: b.height };
+    const rect = isect(full, { x: 0, y: 0, w: vw, h: vh });
+    return area(rect) > 60 ? { full, rect } : null;
   }
 
   GM.scan = scan;
+  GM.whereIs = whereIs;
 })();

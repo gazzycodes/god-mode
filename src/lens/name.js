@@ -10,6 +10,8 @@
   const q = (v) => `"${String(v).replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
   const all = (root, sel) => { try { return [...root.querySelectorAll(sel)]; } catch { return []; } };
   const tidy = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  // A form with a field called "id" answers form.id with that field.
+  const idOf = (el) => el.getAttribute('id') || '';
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 
   // ------------------------------------------------------------- describing
@@ -19,7 +21,7 @@
   const AD = /(^|[^a-z])(ads?|advert\w*|adsbygoogle|doubleclick|googlesyndication|sponsor\w*|taboola|outbrain|google_ads\w*)([^a-z]|$)/i;
 
   function looksLikeAd(el) {
-    const id = `${el.id} ${el.getAttribute('class') || ''} ${el.tagName === 'IFRAME' ? `${el.name} ${el.src} ${el.title}` : ''} ${el.getAttribute('aria-label') || ''}`;
+    const id = `${idOf(el)} ${el.getAttribute('class') || ''} ${el.tagName === 'IFRAME' ? `${el.name} ${el.src} ${el.title}` : ''} ${el.getAttribute('aria-label') || ''}`;
     return AD.test(id.replace(/_/g, ' '));
   }
 
@@ -54,10 +56,14 @@
     if (part.text || part.control) return tidy(last.innerText || last.value || last.placeholder);
     const alt = part.media && tidy(part.media.getAttribute('alt') || part.media.getAttribute('title'));
     if (alt) return alt;
+    // A shelf is called by its own heading, not by the first thing on it.
+    const items = part.kids?.filter((k) => k.repeated).map((k) => k.els[0]) || [];
+    const shelf = items.length >= 3;
     for (const h of all(last, 'h1,h2,h3,h4,[role=heading],legend,caption,#title,#video-title,.title')) {
       const t = tidy(h.innerText);
-      if (t && visible(h)) return t;
+      if (t && visible(h) && !(shelf && items.some((i) => i.contains(h)))) return t;
     }
+    if (shelf) return `Row of ${items.length}`;
     const img = last.querySelector?.('img[alt]:not([alt=""])');
     if (img) return tidy(img.alt);
     const t = tidy(last.innerText);
@@ -80,7 +86,7 @@
 
   // Written by a person, or spat out by a build tool?
   function human(word) {
-    if (word.length < 2 || word.length > 48) return false;
+    if (word.length < 2 || word.length > 48 || /^[_:«]?r[_:»\d]/i.test(word) || /[«»]/.test(word)) return false;
     for (const bit of word.split(/[-_:.]+/).filter(Boolean)) {
       if (/^\d{1,2}$/.test(bit)) continue;
       if (/\d/.test(bit) && !/^[a-z]{3,}\d{1,2}$/i.test(bit)) return false;
@@ -101,7 +107,7 @@
     const out = [];
     const tag = el.localName;
     const put = (css, w) => out.push({ css, w });
-    const id = el.id;
+    const id = idOf(el);
     if (id && !STATE.test(id)) {
       // Some sites use the same id over and over ("content"), which makes it a poor name.
       if (GENERIC.test(id) || all(el.getRootNode(), `#${CSS.escape(id)}`).length > 1) put(`#${CSS.escape(id)}`, 3);
@@ -125,7 +131,7 @@
     for (const c of el.classList) {
       if (STATE.test(c)) continue;
       const mod = c.match(/^([A-Za-z][\w-]*?(?:__|_)[A-Za-z][A-Za-z-]*(?:__|_|-))[\w-]{5,}$/);
-      if (mod && human(mod[1].replace(/[-_]+$/, '')) && !human(c.slice(mod[1].length))) { put(`[class*=${q(mod[1])}]`, 5); continue; }
+      if (mod && human(mod[1].replace(/[-_]+$/, '')) && !/^[a-z]+(-[a-z]+)*$/.test(c.slice(mod[1].length))) { put(`[class*=${q(mod[1])}]`, 5); continue; }
       if (!human(c) || c.length < 3) continue;
       if (/^(is|has|js)-/.test(c)) continue;
       put(`.${CSS.escape(c)}`, UTILITY.test(c) ? 0.6 : GENERIC.test(c) ? 2.6 : 5 + Math.min(0.9, c.length / 30));
@@ -160,7 +166,7 @@
     let n = 0;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
     for (let d = walker.nextNode(); d && n < 260; d = walker.nextNode(), n++) {
-      const heading = /^H[1-6]$/.test(d.tagName) || d.id === 'title' || d.getAttribute('role') === 'heading';
+      const heading = /^H[1-6]$/.test(d.tagName) || idOf(d) === 'title' || d.getAttribute('role') === 'heading';
       const t = d.getAttribute('title') || d.getAttribute('aria-label');
       if (t && t.length <= 40 && !/\d/.test(t) && (heading || d.closest('h1,h2,h3,h4,[role=heading]'))) out.push({ css: `:has([${d.hasAttribute('title') ? 'title' : 'aria-label'}=${q(t)}])`, w: 8.5 });
       for (const h of handles(d)) if (h.w >= 5 && !/^\./.test(h.css)) out.push({ css: `:has(${h.css})`, w: h.w - 2.5 });
@@ -197,6 +203,33 @@
     return p?.children ? [...p.children].filter((c) => c.localName === el.localName && (c.classList[0] || '') === (el.classList[0] || '')) : [el];
   };
 
+  // The list item or feed section around an element, told apart from the others.
+  function whichItem(el) {
+    const root = el.getRootNode();
+    const just = (sel, a) => { const m = all(root, sel); return m.length === 1 && m[0] === a; };
+    for (let a = el.parentElement, up = 0; a && a !== document.body && up < 12; a = a.parentElement, up++) {
+      if (kin(a).length < 3 && (a.parentElement?.children.length || 0) < 4) continue;
+      const stem = handles(a).find((x) => x.w >= 5 && !x.css.startsWith('#'))?.css;
+      if (!stem) continue;
+      if (kin(a).length >= 3) { const who = identity(a); if (who && just(stem + who, a)) return { el: a, sel: stem + who }; }
+      for (const t of telltales(a)) { if (t.w < 7) break; if (just(stem + t.css, a)) return { el: a, sel: stem + t.css }; }
+    }
+    return null;
+  }
+  // The shortest way to an element from an ancestor.
+  function within(top, el) {
+    const one = (s) => { const m = all(top, s); return m.length === 1 && m[0] === el; };
+    const hs = handles(el);
+    for (const h of hs) if (h.w >= 2.5 && one(h.css)) return h.css;
+    for (const h of hs.slice(0, 3)) for (const g of hs.slice(0, 5)) if (h !== g && h.w >= 2.5 && one(join(el.localName, [h, g]))) return join(el.localName, [h, g]);
+    const steps = [];
+    for (let n = el; n && n !== top; n = n.parentElement) {
+      const same = [...n.parentElement.children].filter((c) => c.localName === n.localName);
+      steps.unshift(n.localName + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
+    }
+    return steps.length < 12 ? `> ${steps.join(' > ')}` : null;
+  }
+
   // Shadow roots between the document and the part.
   function path(el) {
     const inside = [];
@@ -215,13 +248,14 @@
     const steps = [];
     let n = el;
     const root = el.getRootNode();
-    for (let i = 0; n && n !== document.body && n !== document.documentElement && i < 9; i++) {
+    for (let i = 0; n && n !== document.body && n !== document.documentElement && i < 60; i++) {
       const strong = i > 0 && handles(n).find((h) => h.w >= 6 && all(root, h.css).length === 1);
       if (strong) { steps.unshift(strong.css); break; }
       const same = n.parentElement ? [...n.parentElement.children].filter((c) => c.localName === n.localName) : [n];
       steps.unshift(n.localName.replace(/[^\w-]/g, '\\$&') + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
       n = n.parentElement;
       if (n === document.body) steps.unshift('body');
+      else if (i >= 5 && all(root, steps.join(' > ')).length === 1) break;
     }
     return steps.join(' > ');
   }
@@ -307,9 +341,27 @@
       const g = group(groupEl);
       const who = identity(groupEl);
       if (g && who) {
-        const sel = g.sel.includes(' ') ? g.sel + who : g.sel + who;
-        const m = all(groupEl.getRootNode(), sel);
-        if (m.length && m.includes(groupEl) && m.length <= 2) return finish(sel, 6.5, false, m.length);
+        const root = groupEl.getRootNode();
+        const exact = (sel) => { const m = all(root, sel); return m.length === 1 && m[0] === groupEl; };
+        if (exact(g.sel + who)) return finish(g.sel + who, 6.5, false);
+        // The same link sits in two lists, so say which list.
+        for (let a = groupEl.parentElement, up = 0; a && a !== document.body && up < 8; a = a.parentElement, up++) {
+          for (const h of handles(a).slice(0, 4)) if (h.w >= 4.5 && exact(`${h.css} ${g.sel}${who}`)) return finish(`${h.css} ${g.sel}${who}`, 6, false);
+        }
+      }
+    }
+
+    // Inside one item of a list, say which item first: "the picture in this card".
+    const strong = els.some((el) => handles(el).some((h) => h.w >= 8 && all(el.getRootNode(), h.css).length === 1));
+    if (!strong) {
+      const ctx = whichItem(els[0]);
+      if (ctx) {
+        for (const el of els) {
+          if (el.getRootNode() !== els[0].getRootNode()) break;
+          const s = within(ctx.el, el);
+          const m = s ? all(el.getRootNode(), `${ctx.sel} ${s}`) : [];
+          if (m.length === 1 && m[0] === el) return finish(`${ctx.sel} ${s}`, 6, false);
+        }
       }
     }
 

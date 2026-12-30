@@ -8,7 +8,7 @@ By URUJ Labs. A Chrome extension, early version.
 
 1. Download this repository (**Code → Download ZIP**) and unzip it.
 2. Open `chrome://extensions` in Chrome and switch on **Developer mode** (top right).
-3. Press **Load unpacked** and pick the unzipped folder (the one with `manifest.json` in it).
+3. Press **Load unpacked** and pick the unzipped folder (the one with `manifest.json` in it). Leave Developer mode on and keep the folder where it is: Chrome runs the extension from there.
 4. A practice page opens and teaches you the rest in about 20 seconds.
 
 ## How to use it

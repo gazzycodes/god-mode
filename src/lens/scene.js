@@ -50,7 +50,7 @@
     // Once a pop-up is gone, take its dimming sheet off the picture too.
     vec3 bare = clamp((c-uVeil.rgb*uVeil.a)/(1.-uVeil.a),0.,1.);
     c = mix(c, bare, uLight);
-    vec3 key = mix(mix(uKey.rgb,uVeil.rgb,uVeil.a), uKey.rgb, uLight);
+    vec3 key = mix(uKey.rgb, clamp((uKey.rgb-uVeil.rgb*uVeil.a)/(1.-uVeil.a),0.,1.), uLight);
     float picture = 0.;
     if(uMode==2){
       vec2 v=(local-uRegion.xy)/uRegion.zw;
@@ -94,7 +94,7 @@
       c.rgb *= c.a;
       float band = dot(vP/(uHalf+1.), vec2(.55,-.45)) + uSheen;
       c.rgb += ICE*exp(-band*band*7.)*.055*uLift;
-      c.rgb += glow*exp(sd*.045)*(.05+.10*uNear+.22*uHot)*uLift;
+      c.rgb += glow*exp(sd*.045)*(.05+.10*uNear+.15*uHot)*uLift;
       float e = 1.-smoothstep(.4*aa,1.7*aa,abs(sd+.8*aa));
       float k = e*uLift*(.5+.3*uNear+.5*uHot);
       c.rgb = mix(c.rgb, glow, min(1.,k)); c.a = max(c.a, k);

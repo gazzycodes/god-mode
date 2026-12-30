@@ -15,6 +15,8 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function start({ width = 1440, height = 860, scale = 1, routes = {}, args = [], ext = ROOT, profile, motion } = {}) {
   const dir = profile || fs.mkdtempSync(path.join(os.tmpdir(), 'gm-'));
+  // Chrome only runs unpacked extensions while developer mode is on, as it is for anyone who loads this one.
+  if (!profile) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } })); }
   const ctx = await pw.chromium.launchPersistentContext(dir, {
     executablePath: CHROME, headless: false, viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion || 'no-preference',
     args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars=false', ...args],
@@ -42,7 +44,7 @@ export async function inside(page, fn, arg) {
   const cdp = page._gm ||= await page.context().newCDPSession(page);
   if (!cdp._ctx) { cdp._ctx = []; cdp.on('Runtime.executionContextCreated', ({ context: c }) => { if (c.auxData?.type === 'isolated' && c.origin.startsWith('chrome-extension')) cdp._ctx.push(c); else if (c.auxData?.type === 'isolated' && c.name === 'God Mode') cdp._ctx.push(c); }); cdp.on('Runtime.executionContextsCleared', () => { cdp._ctx = []; }); await cdp.send('Runtime.enable'); await sleep(80); }
   const frame = (await cdp.send('Page.getFrameTree')).frameTree.frame.id;
-  const c = cdp._ctx.filter((x) => x.auxData.frameId === frame).at(-1);
+  const c = cdp._ctx.filter((x) => x.auxData.frameId === frame).sort((a, b) => a.id - b.id).at(-1);
   if (!c) throw new Error('extension world not found');
   const r = await cdp.send('Runtime.evaluate', { contextId: c.id, expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

@@ -37,6 +37,7 @@
       hud ||= GM.hud.createHud();
       if (!scene || scene.gl.isContextLost()) { if (scene) hud = GM.hud.createHud(); scene = new GM.Scene(hud.canvas); }
       me.calm = calm.matches;
+      seePicture(me, bitmap);
       buildNodes(me, found);
       scene.quality = GM.quality || 1;
       scene.load(bitmap, me.nodes.slice(1), me.vw, me.vh, innerWidth, innerHeight);
@@ -93,22 +94,48 @@
     }
     return inks.get(css);
   }
-  // The colour that turns to glass. Buttons and badges with a strong colour stay solid.
-  const keyOf = (css) => {
-    const c = rgba(css);
-    const loud = Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 0.22;
-    return c[3] > 0.5 && !loud ? [c[0], c[1], c[2], 1] : [0, 0, 0, 0];
-  };
+  // The colour that turns to glass. It is read off the picture itself, along the inside
+  // edge of the part, because style sheets don't tell the truth about what is behind a
+  // part. Buttons and badges with a strong colour stay solid.
+  const SOLID = [0, 0, 0, 0];
+  const calmColor = (c) => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) <= 0.22;
+  function seePicture(me, bitmap) {
+    const w = Math.min(480, me.vw), h = Math.round(w * innerHeight / innerWidth);
+    const g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = false;
+    g.drawImage(bitmap, 0, 0, w, h);
+    me.eye = { w, h, k: w / innerWidth, px: g.getImageData(0, 0, w, h).data };
+  }
+  function keyFor(me, r, css, kids = [], veil = null) {
+    const { w, h, k, px } = me.eye;
+    const tally = new Map();
+    let n = 0;
+    const at = (x, y) => {
+      if (kids.some(({ rect: q }) => x > q.x - 2 && y > q.y - 2 && x < q.x + q.w + 2 && y < q.y + q.h + 2)) return;
+      const i = (clamp(Math.round(y * k), 0, h - 1) * w + clamp(Math.round(x * k), 0, w - 1)) * 4;
+      const id = (px[i] >> 3 << 10) | (px[i + 1] >> 3 << 5) | (px[i + 2] >> 3);
+      const t = tally.get(id) || [0, px[i], px[i + 1], px[i + 2]];
+      t[0]++; tally.set(id, t); n++;
+    };
+    const e = Math.min(5, r.w / 5, r.h / 5);
+    for (let i = 1; i < 12; i++) {
+      const x = r.x + r.w * i / 12, y = r.y + r.h * i / 12;
+      at(x, r.y + e); at(x, r.y + r.h - e); at(r.x + e, y); at(r.x + r.w - e, y);
+    }
+    const [top] = [...tally.values()].sort((a, b) => b[0] - a[0]);
+    let c = n > 7 && top[0] > n * 0.3 ? [top[1] / 255, top[2] / 255, top[3] / 255] : null;
+    if (!c) { const s = rgba(css); if (s[3] < 0.5) return SOLID; c = s.slice(0, 3).map((v, i) => (veil ? v * (1 - veil[3]) + veil[i] * veil[3] : v)); }
+    return calmColor(c) ? [...c, 1] : SOLID;
+  }
 
-  const blank = () => ({ dx: 0, dy: 0, rx: 0, ry: 0, rz: 0, scale: 1, z: 0, vz: 0, lift: 0, hot: 0, near: 0, grab: 0, alpha: 1, dim: 1, mode: 0, k: 1, radius: 0, key: [1, 1, 1, 0] });
+  const blank = () => ({ dx: 0, dy: 0, rx: 0, ry: 0, rz: 0, scale: 1, z: 0, vz: 0, lift: 0, hot: 0, near: 0, grab: 0, alpha: 1, dim: 1, mode: 0, k: 1, radius: 0, key: SOLID });
 
-  function buildNodes(me, { parts, sheets }) {
+  function buildNodes(me, { parts, sheets, ground }) {
     me.sheets = sheets;
     scene.light = 0; me.light = 0;
     const veil = sheets.find((s) => s.color);
     me.veil = veil ? { z: veil.z, rgba: rgba(veil.color) } : null;
-    const bg = [document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((c) => rgba(c)[3] > 0.5);
-    const base = { ...blank(), key: keyOf(bg || (/dark/.test(getComputedStyle(document.documentElement).colorScheme) ? '#121212' : '#fff')), id: 0, part: null, x: 0, y: 0, w: me.vw, h: me.vh, srcX: 0, srcY: 0, tz: 0, veil: me.veil?.rgba };
+    const base = { ...blank(), key: keyFor(me, { x: 0, y: 0, w: me.vw, h: me.vh }, ground), id: 0, part: null, x: 0, y: 0, w: me.vw, h: me.vh, srcX: 0, srcY: 0, tz: 0, veil: me.veil?.rgba };
     me.nodes = [base];
     me.nextId = 1;
     me.deep = Math.max(1, ...parts.map((p) => p.level));
@@ -118,8 +145,8 @@
   function addNode(me, p) {
     if (me.nextId > 250) return null;
     const r = p.rect;
-    const n = { ...blank(), id: me.nextId++, part: p, full0: { ...p.full }, fx: p.full.x, fy: p.full.y, ox: r.x - p.full.x, oy: r.y - p.full.y, w: r.w, h: r.h, radius: p.radius, key: p.media || p.image ? [0, 0, 0, 0] : keyOf(p.bg) };
-    if (me.veil && !p.floats) n.veil = me.veil.rgba;
+    const n = { ...blank(), id: me.nextId++, part: p, full0: { ...p.full }, fx: p.full.x, fy: p.full.y, ox: r.x - p.full.x, oy: r.y - p.full.y, w: r.w, h: r.h, radius: p.radius, key: p.media || p.image ? SOLID : keyFor(me, r, p.bg, p.kids, me.veil && p.z < me.veil.z ? me.veil.rgba : null) };
+    if (me.veil && p.z < me.veil.z) n.veil = me.veil.rgba;
     n.to = { fx: n.fx, fy: n.fy, ox: n.ox, oy: n.oy, w: n.w, h: n.h };
     settle(n);
     me.nodes.push(n);
@@ -184,7 +211,7 @@
   // ------------------------------------------------------------ motion
 
   let raf = 0;
-  const wake = () => { if (!raf && S) raf = requestAnimationFrame(tick); };
+  const wake = () => { if (!raf && S && !GM.byHand) raf = requestAnimationFrame(tick); };
 
   // Spring toward a target; returns true while still moving.
   function spring(o, key, vel, target, w, z, dt, eps) {
@@ -825,17 +852,26 @@
         for (const el of n.part.els) if (me.byEl.get(el) === n) me.byEl.delete(el);
         n.part = p; n.fade = false; n.acts = null; n.mates = null;
         for (const el of p.els) me.byEl.set(el, n);
-        const rw = p.full.w / n.full0.w, rh = p.full.h / n.full0.h;
-        const even = Math.abs(rw - rh) < 0.035 * rw;
-        n.k = even ? rw : 1;
-        n.to = { fx: p.full.x, fy: p.full.y, ox: p.rect.x - p.full.x, oy: p.rect.y - p.full.y, w: p.rect.w, h: p.rect.h };
+        const { rw, even } = aimNode(n);
         const sx = n.full0.x + n.to.ox / n.k, sy = n.full0.y + n.to.oy / n.k, sw = p.rect.w / n.k, sh = p.rect.h / n.k;
         const shown = Math.max(0, Math.min(sx + sw, me.vw) - Math.max(sx, 0)) * Math.max(0, Math.min(sy + sh, me.vh) - Math.max(sy, 0)) / (sw * sh);
         if (n.mode === 0 && (shown < 0.55 || (!even && p.text && Math.abs(rw - 1) > 0.12))) { n.mode = 1; n.own = scene.texture(blueprint(p)); }
       }
       seen.add(n);
     }
-    for (const n of me.nodes) if (n.id && !n.gone && !seen.has(n) && !busy.has(n)) n.fade = true;
+    // A part can stop being worth its own panel when the page closes up (a thumbnail that
+    // now fills its card). It still holds its piece of the picture, so it has to come along.
+    for (const n of me.nodes) {
+      if (!n.id || n.gone || seen.has(n) || busy.has(n)) continue;
+      const at = GM.whereIs(n.part, me.vw, me.vh);
+      if (!at) { n.fade = true; continue; }
+      n.fade = false;
+      Object.assign(n.part, at);
+      const up = n.part.parent && me.byEl.get(n.part.parent.el);
+      n.part.parent = up && !up.gone ? up.part : null;
+      if (up && !up.part.kids.includes(n.part)) up.part.kids.push(n.part);
+      aimNode(n);
+    }
     me.deep = Math.max(1, ...parts.map((p) => p.level));
     link(me);
     me.lit = null; me.litFor = undefined;
@@ -844,9 +880,26 @@
     wake();
   }
 
+  // Send a panel to where its part is now, scaled if the part was scaled.
+  function aimNode(n) {
+    const p = n.part;
+    const rw = p.full.w / n.full0.w, rh = p.full.h / n.full0.h;
+    const even = Math.abs(rw - rh) < 0.035 * rw;
+    n.k = even ? rw : 1;
+    n.to = { fx: p.full.x, fy: p.full.y, ox: p.rect.x - p.full.x, oy: p.rect.y - p.full.y, w: p.rect.w, h: p.rect.h };
+    return { rw, even };
+  }
+
   // Busy pages throw elements away and build identical ones while we hold a picture of
   // the old ones. Same kind of element in the same spot is the same part.
-  const twin = (a, b) => a.els[0].localName === b.els[0].localName && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a.full[k] - b.full[k]) < 7);
+  const twin = (a, b) => {
+    const [x, y] = [a.els[0], b.els[0]];
+    const near = (ks) => ks.every((k) => Math.abs(a.full[k] - b.full[k]) < 7);
+    if (x.localName !== y.localName || !near(['w', 'h'])) return false;
+    if (near(['x', 'y'])) return true;
+    const h = GM.name.handles(x)[0];   // moved meanwhile, but carrying the same name
+    return !!h && h.w >= 6 && y.matches(h.css);
+  };
   const freshen = (n) => {
     if (n ? !n.part.els[0].isConnected : S.nodes.some((m) => m.part && !m.gone && !m.part.els[0].isConnected)) rescan();
     return !n || n.part.els[0].isConnected;
@@ -954,5 +1007,8 @@
     say(words[0].toUpperCase() + words.slice(1));
   }
 
-  GM.lens = { open, close, key, pointer, hideToast: GM.hud.hideToast, get state() { return S; }, get scene() { return scene; }, get hud() { return hud; } };
+  // For tests and recordings: with GM.byHand set, time only moves when told to.
+  const advance = (ms) => { if (S) tick(S.last + ms); };
+
+  GM.lens = { advance, open, close, key, pointer, hideToast: GM.hud.hideToast, get state() { return S; }, get scene() { return scene; }, get hud() { return hud; } };
 })();

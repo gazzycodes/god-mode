@@ -225,7 +225,7 @@
 
   chrome.storage.local.get([storeKey, 'prefs']).then((got) => {
     if (got.prefs) prefs = { key: DEFAULT_KEY, ...got.prefs };
-    if (got[storeKey]) { look = clean(got[storeKey], host); apply(); }
+    if (got[storeKey]) { look = clean(got[storeKey], host); apply(); GM.readyAt = performance.now(); }
   }, () => {});
 
   // The extension was updated or removed under this page: step aside quietly.
