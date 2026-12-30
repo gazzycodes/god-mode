@@ -1,5 +1,6 @@
-// Three jobs only a background worker can do: take the picture of the tab, load the
-// lens into a page the first time it is needed, and open the lesson after install.
+// The jobs only a background worker can do: take the picture of the tab, load the lens
+// into a page the first time it is needed, hold a site's look in place where the page
+// can't wipe it, and open the lesson after install.
 
 const LENS = ['src/lens/scan.js', 'src/lens/name.js', 'src/lens/scene.js', 'src/lens/hud.js', 'src/lens/lens.js'];
 const CAPTURE_GAP = 510;   // Chrome allows two pictures a second
@@ -24,8 +25,10 @@ async function toBase64(path) {
 }
 const loadFonts = () => (fonts ??= Promise.all([500, 600].map(async (w) => ({ w, data: await toBase64(`assets/saira-${w}.woff2`) }))));
 
+const tabIsOurs = (tab) => !!tab.url?.startsWith(chrome.runtime.getURL(''));
+
 async function lift(tab, need) {
-  const inject = need && !tab.url?.startsWith(chrome.runtime.getURL(''))
+  const inject = need && !tabIsOurs(tab)
     ? chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: LENS }) : null;
   const [url, fontData] = await Promise.all([capture(tab.windowId), need ? loadFonts() : null, inject]);
   return { url, fonts: fontData };
@@ -35,6 +38,15 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !sender.tab) return;
   if (m.t === 'lift') {
     lift(sender.tab, m.need).then(reply, (e) => reply({ error: String(e?.message || e) }));
+    return true;
+  }
+  if (m.t === 'css') {
+    if (sender.frameId !== 0 || tabIsOurs(sender.tab)) { reply(false); return; }
+    const where = { target: { tabId: sender.tab.id, documentIds: [sender.documentId] }, origin: 'USER' };
+    (async () => {
+      if (m.add) await chrome.scripting.insertCSS({ ...where, css: m.add });
+      if (m.drop) await chrome.scripting.removeCSS({ ...where, css: m.drop });
+    })().then(() => reply(true), () => reply(false));
     return true;
   }
   if (m.t === 'frame-key') chrome.tabs.sendMessage(sender.tab.id, m, { frameId: 0 }).catch(() => {});

@@ -92,6 +92,8 @@
     return true;
   }
 
+  const GENERIC = /^(contents?|container|wrapper|inner|outer|items?|box|block|row|column|dismissible|details|body|page|root|app|title|text|image|link|button|header-?text)$/i;
+
   const TEST_ATTRS = ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy', 'data-e2e', 'data-component', 'data-module', 'data-widget', 'data-widget-type', 'data-a-target', 'data-region', 'data-section', 'data-area', 'data-name', 'data-ad-slot', 'data-ad-client', 'data-pagelet', 'data-tracking-area', 'itemtype', 'itemprop', 'slot'];
 
   // Every reliable handle an element offers, best first. w = how much we trust it.
@@ -101,7 +103,9 @@
     const put = (css, w) => out.push({ css, w });
     const id = el.id;
     if (id && !STATE.test(id)) {
-      if (human(id) && !/\d{3,}/.test(id)) put(`#${CSS.escape(id)}`, tag.includes('-') || /^(iframe|header|nav|aside|main|footer|section|form|dialog)$/.test(tag) ? 9.5 : 9);
+      // Some sites use the same id over and over ("content"), which makes it a poor name.
+      if (GENERIC.test(id) || all(el.getRootNode(), `#${CSS.escape(id)}`).length > 1) put(`#${CSS.escape(id)}`, 3);
+      else if (human(id) && !/\d{3,}/.test(id)) put(`#${CSS.escape(id)}`, tag.includes('-') || /^(iframe|header|nav|aside|main|footer|section|form|dialog)$/.test(tag) ? 9.5 : 9);
       else {
         const stem = id.match(/^[a-z][a-z_-]{4,}(?=[-_:./]*\d|[-_:][a-z\d]*\d)/i)?.[0];
         if (stem && human(stem.replace(/[-_]+$/, ''))) put(`${tag}[id^=${q(stem)}]`, 6);
@@ -124,7 +128,7 @@
       if (mod && human(mod[1].replace(/[-_]+$/, '')) && !human(c.slice(mod[1].length))) { put(`[class*=${q(mod[1])}]`, 5); continue; }
       if (!human(c) || c.length < 3) continue;
       if (/^(is|has|js)-/.test(c)) continue;
-      put(`.${CSS.escape(c)}`, UTILITY.test(c) ? 0.6 : 5 + Math.min(0.9, c.length / 30));
+      put(`.${CSS.escape(c)}`, UTILITY.test(c) ? 0.6 : GENERIC.test(c) ? 2.6 : 5 + Math.min(0.9, c.length / 30));
     }
     if (/^(header|nav|aside|main|footer|article|section|form|dialog|video|table|figure|h1)$/.test(tag)) put(tag, 3);
     return out.sort((a, b) => b.w - a.w);
@@ -148,7 +152,7 @@
         if (seg && human(seg.slice(1))) tally.set(seg, (tally.get(seg) || 0) + 1);
       }
       const [best] = [...tally].sort((a, b) => b[1] - a[1]);
-      if (best && best[1] >= links.length * 0.5) out.push({ css: `:has(a[href*=${q(best[0] + '/')}])`, w: 7 });
+      if (best && best[1] >= links.length * 0.5) out.push({ css: `:has(a[href*=${q(best[0] + '/')}])`, w: 9 });
     }
     for (const a of el.attributes) {
       if (/^(is|has|data)-[a-z-]+$/.test(a.name) && a.value.length < 24 && !/\d/.test(a.value) && !/^data-(v|react|astro|svelte|ng)/.test(a.name)) out.push({ css: `[${a.name}${a.value ? `=${q(a.value)}` : ''}]`, w: 5.5 });
@@ -158,9 +162,9 @@
     for (let d = walker.nextNode(); d && n < 260; d = walker.nextNode(), n++) {
       const heading = /^H[1-6]$/.test(d.tagName) || d.id === 'title' || d.getAttribute('role') === 'heading';
       const t = d.getAttribute('title') || d.getAttribute('aria-label');
-      if (t && t.length <= 40 && !/\d/.test(t) && (heading || d.closest('h1,h2,h3,h4,[role=heading]'))) out.push({ css: `:has([${d.hasAttribute('title') ? 'title' : 'aria-label'}=${q(t)}])`, w: 6.5 });
-      for (const h of handles(d)) if (h.w >= 5 && !/^\.|^#title$|^#content/.test(h.css)) out.push({ css: `:has(${h.css})`, w: h.w - 1.5 });
-      for (const a of d.attributes) if (/^is-[a-z-]+$/.test(a.name) && !a.value) out.push({ css: `:has([${a.name}])`, w: 6.2 });
+      if (t && t.length <= 40 && !/\d/.test(t) && (heading || d.closest('h1,h2,h3,h4,[role=heading]'))) out.push({ css: `:has([${d.hasAttribute('title') ? 'title' : 'aria-label'}=${q(t)}])`, w: 8.5 });
+      for (const h of handles(d)) if (h.w >= 5 && !/^\./.test(h.css)) out.push({ css: `:has(${h.css})`, w: h.w - 2.5 });
+      for (const a of d.attributes) if (/^is-[a-z-]+$/.test(a.name) && !a.value) out.push({ css: `:has([${a.name}])`, w: 8 });
     }
     return out.sort((a, b) => b.w - a.w);
   }
@@ -318,16 +322,17 @@
     }
 
     // Sections of a feed: it may be the only one of its kind so far, but more can load.
-    const siblings = best.el.parentElement?.children.length || 0;
-    const root = best.el.getRootNode();
-    if (best.w > 0 && best.w < 8 && siblings >= 4 || best.weak) {
-      const h = handles(best.el).find((x) => x.w >= 5 && !x.css.startsWith('#'));
-      const stem = h?.css;
-      if (stem) {
-        for (const t of telltales(best.el)) {
-          if (t.w < 4.5) break;
+    const outer = els[0];
+    const siblings = outer.parentElement?.children.length || 0;
+    if (best.weak || (best.w < 8 && siblings >= 4)) {
+      const root = outer.getRootNode();
+      for (const el of best.weak ? [outer, best.el] : [outer]) {
+        const stem = handles(el).find((x) => x.w >= 5 && !x.css.startsWith('#'))?.css;
+        if (!stem) continue;
+        for (const t of telltales(el)) {
+          if (t.w < 3.5) break;
           const m = all(root, stem + t.css);
-          if (m.length === 1 && m[0] === best.el) return finish(stem + t.css, t.w, false);
+          if (m.length === 1 && m[0] === el) return finish(stem + t.css, Math.min(t.w, 7), false);
         }
       }
     }

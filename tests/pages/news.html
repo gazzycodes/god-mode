@@ -1,0 +1,24 @@
+<!doctype html><html lang="en" class="no-js"><head><meta charset="utf-8"><title>News</title>
+<!-- Hard case: scroll lock, a sheet that wraps its pop-up, a separate cookie bar, a sticky
+     player, ad frames with random ids, build-tool class names. -->
+<style>
+body{margin:0;font:16px/1.5 Georgia,serif;color:#222;background:#fff}body.locked{overflow:hidden}
+.css-1kx0z9{max-width:1080px;margin:auto;padding:0 20px}.css-9ab3qq{display:grid;grid-template-columns:1fr 300px;gap:30px}
+header{border-bottom:2px solid #111;padding:14px 0;font-size:30px;font-weight:700}
+.story{margin:20px 0}.story img{width:100%;height:220px;object-fit:cover;display:block}
+.css-ov3r1y{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9000;display:grid;place-items:center}
+.css-m0d4l{background:#fff;padding:34px;width:440px;border-radius:8px}
+.css-c00k13{position:fixed;left:0;right:0;bottom:0;background:#143;color:#fff;padding:18px 26px;z-index:8000;display:flex;justify-content:space-between}
+.css-v1d30{position:fixed;right:16px;bottom:96px;width:300px;height:170px;background:#000;z-index:7000}
+iframe{border:0;display:block;margin-bottom:20px}
+</style></head><body class="locked">
+<div id="root"><div class="css-1kx0z9"><header data-testid="masthead">The Test Post</header><div class="css-9ab3qq"><main id="main-content"></main><aside class="css-77aaz1">
+<iframe id="google_ads_iframe_/4411/top_0__container__" title="Advertisement" width="300" height="250" srcdoc="<body style='margin:0;background:#fd4;font:30px sans-serif;display:grid;place-items:center;height:100vh'>BUY</body>"></iframe>
+<section aria-label="Newsletter signup" class="css-zz91k" style="background:#eef;padding:20px"><h3>Get our letter</h3><p>Every morning.</p></section></aside></div></div></div>
+<div class="css-v1d30" data-component="sticky-player"><video src="/clip.webm" muted loop autoplay style="width:100%;height:100%"></video></div>
+<div class="css-c00k13" role="region" aria-label="Cookie banner"><span>We and our 842 partners value your privacy.</span><button>Accept all</button></div>
+<div class="css-ov3r1y" id="gate-83121"><div class="css-m0d4l" role="dialog" aria-label="Subscribe to continue"><h2>Subscribe to keep reading</h2><p>Only $1 for six months.</p><button>Subscribe</button></div></div>
+<script>
+const svg=(h)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="700" height="220"><rect width="700" height="220" fill="hsl(${h} 45% 45%)"/><circle cx="500" cy="90" r="60" fill="hsl(${h+60} 70% 70%)"/></svg>`);
+document.getElementById('main-content').innerHTML=Array.from({length:14},(_,i)=>`<article class="story css-${(i*7919).toString(36)}x"><h2>Headline number ${i+1} about something</h2><img alt="" src="${svg(i*40)}"><p>Text for story ${i+1}. It goes on for a while so that there is something to read and to scroll through on a normal sort of page.</p></article>`).join('');
+</script></body></html>

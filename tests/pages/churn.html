@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Churn</title>
+<!-- Hard case: throws its whole tree away and builds it again five times a second, wipes
+     unknown style sheets, and listens to every key and click. -->
+<style>body{margin:0;font:15px system-ui;background:#101418;color:#dde}.bar{height:52px;background:#1b222a;padding:14px 20px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:20px}.tile{background:#1b222a;border-radius:10px;padding:18px;height:130px}.promo{margin:0 20px;background:#7a2;border-radius:10px;padding:20px;color:#fff}.num{font-size:30px}</style></head><body><div id="app"></div>
+<script>
+const own=new CSSStyleSheet();own.replaceSync('.num{letter-spacing:.5px}');
+let n=0;window.__got=[];
+for(const t of ['keydown','keyup','click','mousedown','pointerdown','wheel','contextmenu'])addEventListener(t,e=>{if(e.isTrusted)__got.push(t+(e.key||''))},{passive:true});
+function draw(){n++;document.adoptedStyleSheets=[own];document.getElementById('app').innerHTML=`<div class="bar" data-testid="top-bar">Dashboard ${n}</div><div class="promo sc-bdVaJa hKmwZt" data-testid="upgrade-promo"><b>Upgrade to Pro</b> and get more of everything</div><div class="grid">${['Orders','Visitors','Refunds','Uptime','Signups','Errors','Revenue','Queue'].map((k,i)=>`<div class="tile _x${(n*31+i).toString(36)}q9" data-testid="tile-${k.toLowerCase()}"><div>${k}</div><div class="num">${(n*37*(i+3))%997}</div></div>`).join('')}</div>`}
+draw();setInterval(draw,200);
+</script></body></html>

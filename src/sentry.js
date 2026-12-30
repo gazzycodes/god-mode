@@ -36,6 +36,7 @@
     compiled = compile(look, location.pathname);
     if (sheet._css !== compiled.css) { sheet.replaceSync(compiled.css); sheet._css = compiled.css; }
     if (compiled.css) adopt(document, sheet);
+    pin();
     applyDeep(true);
     const needsWatching = compiled.deep.length || compiled.modal;
     if (needsWatching && !watcher) {
@@ -45,6 +46,18 @@
       watcher.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     } else if (!needsWatching && watcher) { watcher.disconnect(); watcher = null; }
     closeModals();
+  }
+
+  // The sheet above works at once, but a page can wipe it. So the same rules also go in
+  // through Chrome itself, where the page can neither see nor remove them.
+  let pinned = '';
+  let pinning = Promise.resolve();
+  function pin() {
+    const css = compiled.css;
+    if (css === pinned || !alive()) return;
+    const old = pinned;
+    pinned = css;
+    pinning = pinning.then(() => chrome.runtime.sendMessage({ t: 'css', add: css, drop: old })).catch(() => {});
   }
 
   let deepRoots = new Set();
@@ -225,7 +238,7 @@
   }
 
   GM.sentry = {
-    host, openRoot, alive, add, remove, clear, restore, apply,
+    host, openRoot, alive, settled: () => pinning, add, remove, clear, restore, apply,
     get look() { return look; },
     get shape() { return shape; },
     get keyLabel() { return prefs.key.label; },

@@ -137,7 +137,7 @@
       if (!n.part.floats && !n.gone) roof = Math.max(roof, n.tz);
     }
     // Whatever floats over the page floats over everything here as well.
-    for (const n of me.nodes) if (n.part?.floats) n.tz += Math.min(roof, 210) * (n.part.rect.h < me.vh * 0.16 && n.part.rect.w > me.vw * 0.8 ? 0.4 : 1);
+    for (const n of me.nodes) if (n.part?.floats) n.tz += Math.max(0, roof - step * 0.4);
     // Later ids are drawn over earlier ones at the same height, like on the page.
   }
   const group = (n) => {
@@ -412,6 +412,7 @@
 
   function actions(n) {
     if (n.acts) return n.acts;
+    if (!n.part.els[0].isConnected) return '';
     const g = n.mates >= 3 ? GM.name.address(n.part, true) : null;
     const placed = editFor(n);
     return (n.acts = `<button class="hot" data-act="remove">${ICON.bin}Remove</button>` +
@@ -547,6 +548,7 @@
         me.press = b; b.classList.add('down'); return;
       }
       if (hud.inTag(e.clientX, e.clientY)) return;
+      freshen();
       if (me.pin) {
         const at = under(e.clientX, e.clientY);
         if (!at || !group(me.pin).includes(at)) { me.pin = null; me.leaf = null; aimAt(at); if (!at) return wake(); } else me.over = me.pin;
@@ -677,7 +679,7 @@
   function throwOut(h, v, all) {
     const me = S;
     me.pin = me.over = me.leaf = me.chosen = null;
-    const plan = makeHide(h.n.part, all);
+    const plan = freshen(h.n) ? makeHide(h.n.part, all) : null;
     if (!plan) { me.loose = h; return; }
     const k = 1000 / scene.cam.s;
     const len = Math.max(0.01, v.v);
@@ -725,6 +727,7 @@
   const px = (v) => { const m = String(v).match(/-?[\d.]+px/g); return m ? m.map(parseFloat) : null; };
   function keepPlace(h, dx, dy, s) {
     const me = S, n = h.n;
+    if (!freshen(n)) { me.loose = h; return; }
     const el = n.part.els[0];
     const old = editFor(n);
     let edit;
@@ -800,15 +803,17 @@
 
   // The page closed the gap. Look at it again and let every panel glide to where its
   // part is now. Parts we have no picture of yet are drawn as a blueprint.
-  function rescan() {
+  function rescan(again = true) {
     const me = S;
     if (!me || me.closing) return;
+    if (again) GM.sentry.settled().then(() => { if (S === me && !me.closing) rescan(false); });
     const { parts } = GM.scan(me.vw, me.vh);
     const busy = new Set((me.flying || []).flatMap((f) => f.members));
     const seen = new Set();
     for (const p of parts) {
       let n = null;
       for (const el of p.els) { const c = me.byEl.get(el); if (c && !seen.has(c)) { n = c; break; } }
+      if (!n) n = me.nodes.find((c) => c.part && !c.gone && !seen.has(c) && !c.part.els[0].isConnected && twin(c.part, p)) || null;
       if (n && busy.has(n)) continue;
       if (!n) {
         n = addNode(me, p);
@@ -838,6 +843,14 @@
     if (me.pin?.gone || me.pin?.fade) me.pin = null;
     wake();
   }
+
+  // Busy pages throw elements away and build identical ones while we hold a picture of
+  // the old ones. Same kind of element in the same spot is the same part.
+  const twin = (a, b) => a.els[0].localName === b.els[0].localName && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a.full[k] - b.full[k]) < 7);
+  const freshen = (n) => {
+    if (n ? !n.part.els[0].isConnected : S.nodes.some((m) => m.part && !m.gone && !m.part.els[0].isConnected)) rescan();
+    return !n || n.part.els[0].isConnected;
+  };
 
   // A line drawing of a part: its boxes, its pictures as frames, its real words.
   function blueprint(p) {

@@ -42,8 +42,9 @@
     if (edit.op === 'hide') {
       let css = `${sel}{${HIDE}}`;
       if (unlock) {
-        css += `html:has(${sel}),html:has(${sel}) body{overflow:auto!important;}` +
-               `html:has(${sel}) body{position:static!important;}`;
+        // :has() can't be nested, so a selector that already uses it unlocks for good.
+        const when = sel.includes(':has(') ? 'html' : `html:has(${sel})`;
+        css += `${when},${when} body{overflow:auto!important;}${when} body{position:static!important;}`;
       }
       return css;
     }
