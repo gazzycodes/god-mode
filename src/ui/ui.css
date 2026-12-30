@@ -1,0 +1,13 @@
+@font-face{font-family:"God Mode Saira";font-weight:500;src:url(../../assets/saira-500.woff2)}
+@font-face{font-family:"God Mode Saira";font-weight:600;src:url(../../assets/saira-600.woff2)}
+:root{color-scheme:dark;--ink:#070d14;--pane:#0e1924;--line:rgba(169,230,255,.2);--ice:#a9e6ff;--text:#e6f6fd;--dim:#a3c2d0;--ember:#ffa24a}
+*{box-sizing:border-box;margin:0}
+.gm{font:500 15px/1.4 "God Mode Saira","Bahnschrift","Segoe UI",system-ui,sans-serif;color:var(--text)}
+.gm button,.gm a.button{font:600 15px/1 "God Mode Saira","Bahnschrift","Segoe UI",system-ui,sans-serif;height:38px;padding:0 15px;border-radius:9px;border:1px solid rgba(169,230,255,.55);background:#12303f;color:#eafaff;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.gm button:hover,.gm a.button:hover{background:#1d4b61;border-color:#c9f0ff}
+.gm button:active{transform:translateY(1px)}
+.gm button.main,.gm a.button.main{background:var(--ice);border-color:var(--ice);color:#04121a}
+.gm button.main:hover,.gm a.button.main:hover{background:#d4f3ff}
+.gm button:disabled{opacity:.45;cursor:default}
+.gm :focus-visible{outline:2px solid #fff;outline-offset:2px}
+.gm kbd{font:600 14px/22px "God Mode Saira","Bahnschrift",system-ui,sans-serif;min-width:26px;height:26px;padding:0 8px;text-align:center;border-radius:6px;border:1px solid rgba(169,230,255,.55);border-bottom-width:3px;background:#0a141d;color:#e4f7ff;display:inline-block}

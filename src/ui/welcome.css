@@ -1,0 +1,30 @@
+/* The practice newspaper. Deliberately cluttered. */
+body{margin:0;background:#f7f4ec;color:#1d1b16;font:17px/1.5 Georgia,"Times New Roman",serif;color-scheme:light;overflow:hidden}
+.paper{max-width:1160px;margin:0 auto;padding:0 28px 40px}
+.top{display:flex;align-items:baseline;gap:34px;border-bottom:3px double #1d1b16;padding:16px 0 12px;margin-bottom:16px}
+.top b{font-size:32px;letter-spacing:-.5px}.top nav{display:flex;gap:22px;font:15px/1 system-ui,sans-serif}
+.advert{position:relative;color:#fff;display:flex;align-items:center;justify-content:center;gap:16px;font-family:system-ui,sans-serif;text-align:center}
+.advert b{font-size:25px;letter-spacing:.5px}.advert em{position:absolute;right:8px;top:6px;font:600 11px/1 system-ui;opacity:.75}
+.wide{height:86px;background:linear-gradient(100deg,#c5283d,#e9724c);margin-bottom:20px}
+.tall{height:340px;flex-direction:column;background:linear-gradient(160deg,#4a1c73,#d9376e);padding:20px}
+.cols{display:grid;grid-template-columns:1fr 280px;gap:30px}
+.lead svg{width:100%;display:block;border-radius:4px;max-height:36vh;object-fit:cover}
+.lead h1{font-size:34px;line-height:1.12;margin:14px 0 8px;letter-spacing:-.5px}.lead p{margin:0 0 10px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}.card i{display:block;height:92px;border-radius:4px}.card h3{font-size:17px;line-height:1.25;margin-top:8px}
+.most{margin-top:22px;border-top:3px solid #1d1b16;padding-top:10px}.most h2{font-size:20px}.most ol{padding-left:22px;margin-top:6px}.most li{padding:5px 0}
+.sheet{position:fixed;inset:0;background:rgba(20,16,10,.5)}
+.popup{position:fixed;left:62%;top:50%;transform:translate(-50%,-50%);width:430px;background:#ffe14d;border-radius:14px;padding:30px 32px;text-align:center;font-family:system-ui,sans-serif;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.popup h2{font-size:27px}.popup p{margin:10px 0 18px}.popup .fake{display:block;background:#1d1b16;color:#fff;font-weight:700;padding:14px;border-radius:8px}.popup small{display:block;margin-top:12px;text-decoration:underline;color:#5d5320}
+/* The coach */
+god-mode-coach{position:fixed;inset:auto auto 26px 26px;margin:0;width:356px;padding:24px 26px 26px;border-radius:16px;background:rgba(7,13,20,.97);border:1px solid rgba(169,230,255,.5);box-shadow:0 18px 60px rgba(0,0,0,.5)}
+god-mode-coach.lifted{pointer-events:none}
+god-mode-coach h1{font-size:25px;line-height:1.15;font-weight:600;color:#fff}
+god-mode-coach p{margin-top:9px;color:#c3dbe6;font-size:16px}
+.steps{display:flex;gap:7px;margin-bottom:16px}.steps i{height:4px;flex:1;border-radius:2px;background:rgba(169,230,255,.2)}.steps i.on{background:var(--ice)}
+#keys{margin-top:18px;line-height:36px;white-space:nowrap}#keys[hidden]{display:none}
+#keys kbd{opacity:.42;margin-right:6px}#keys .tab{min-width:50px}
+#keys .big{opacity:1;background:var(--ice);color:#04121a;border-color:#fff;animation:press 1.5s ease-in-out 6}
+@keyframes press{0%,100%{transform:none}35%,70%{transform:translateY(3px);filter:brightness(1.15)}}
+#acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}#acts:empty{display:none}
+@media (max-width:900px){.cols{grid-template-columns:1fr}aside{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}

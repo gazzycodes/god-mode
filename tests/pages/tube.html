@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" dark="false">
+<head><meta charset="utf-8"><title>Test tube</title>
+<!-- A copy of the STRUCTURE of a big video site (custom elements, attributes, feed that
+     keeps loading, pages swapped without a reload). Names and pictures are invented. -->
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 Roboto,Arial,"Inter",sans-serif;color:#0f0f0f;background:#fff}
+a{color:inherit;text-decoration:none}h1,h2,h3{margin:0;font-weight:600}
+ytd-app,ytd-page-manager,ytd-browse,ytd-watch-flexy,ytd-masthead,ytd-rich-grid-renderer,ytd-rich-item-renderer,ytd-rich-section-renderer,ytd-rich-shelf-renderer,ytd-comments,ytd-comment-thread-renderer,ytd-watch-metadata,ytd-watch-next-secondary-results-renderer,yt-lockup-view-model,ytm-shorts-lockup-view-model,ytd-player,ytd-guide-renderer,ytd-two-column-browse-results-renderer,ytd-feed-filter-chip-bar-renderer,ytd-guide-entry-renderer{display:block}
+#masthead-container{position:fixed;top:0;left:0;right:0;z-index:2020;background:#fff}
+#masthead-container #container{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 16px}
+#start{display:flex;gap:18px;align-items:center;font-weight:700;font-size:19px;letter-spacing:-.5px}#start i{width:30px;height:21px;border-radius:6px;background:#e8364f;display:inline-block;margin-right:5px;vertical-align:-4px}
+.burger{width:20px;height:14px;border-top:2px solid;border-bottom:2px solid;position:relative}.burger:after{content:"";position:absolute;left:0;right:0;top:4px;border-top:2px solid}
+#center{display:flex;flex:0 1 640px}#center form{display:flex;flex:1}#center input{flex:1;height:40px;border:1px solid #ccc;border-radius:40px 0 0 40px;padding:0 18px;font-size:16px}#center button{width:64px;border:1px solid #d3d3d3;border-left:0;background:#f8f8f8;border-radius:0 40px 40px 0}
+#end{display:flex;gap:12px;align-items:center}#end b{width:32px;height:32px;border-radius:50%;background:#7a57d1;color:#fff;display:grid;place-items:center;font-weight:500}
+ytd-page-manager{margin-top:56px;padding-left:240px}[watch] ytd-page-manager{padding-left:0}
+#guide{position:fixed;left:0;top:56px;bottom:0;width:240px;padding:12px;overflow:hidden;background:#fff}[watch] #guide{display:none}
+ytd-guide-entry-renderer a{display:flex;gap:22px;align-items:center;height:40px;padding:0 12px;border-radius:10px}ytd-guide-entry-renderer[active] a{background:#f2f2f2;font-weight:600}ytd-guide-entry-renderer i{width:22px;height:22px;border-radius:6px;border:2px solid #0f0f0f}
+#guide hr{border:0;border-top:1px solid #e5e5e5;margin:12px 0}
+#chips{display:flex;gap:12px;padding:12px 24px;position:sticky;top:56px;background:#fff;z-index:9}#chips button{height:32px;padding:0 12px;border:0;border-radius:8px;background:#f2f2f2;font:500 14px Roboto,Arial,Inter;white-space:nowrap}#chips button:first-child{background:#0f0f0f;color:#fff}
+ytd-rich-grid-renderer>#contents{display:flex;flex-wrap:wrap;padding:12px 16px 0;margin:0}
+ytd-rich-item-renderer{width:calc(33.333% - 16px);margin:0 8px 36px}
+.thumb{display:block;aspect-ratio:16/9;border-radius:12px;overflow:hidden;position:relative;background:#ddd}.thumb img{width:100%;height:100%;display:block;object-fit:cover}.thumb span{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);color:#fff;font:500 12px/18px Roboto,Arial,Inter;border-radius:4px;padding:0 4px}
+.details{display:flex;gap:12px;margin-top:12px}.details>i{flex:0 0 36px;height:36px;border-radius:50%}.details h3{font-size:16px;line-height:22px;font-weight:500}.meta{color:#606060;margin-top:4px}
+ytd-rich-section-renderer{width:100%;border-top:1px solid #e5e5e5;margin:0 8px 32px;padding-top:20px}
+#rich-shelf-header{display:flex;align-items:center;margin-bottom:18px}#rich-shelf-header h2{font-size:20px;font-weight:700}
+ytd-rich-shelf-renderer #contents{display:flex;gap:16px}ytd-rich-shelf-renderer ytd-rich-item-renderer{flex:1;margin:0;width:auto}
+ytm-shorts-lockup-view-model .thumb{aspect-ratio:9/14}
+#columns{display:flex;padding:24px 24px 0;gap:24px;max-width:1754px;margin:auto}#primary{flex:1;min-width:0}#secondary{flex:0 0 402px}
+#player{aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}#movie_player{position:relative;width:100%;height:100%}.html5-video-container{position:relative;z-index:10}.html5-video-container video{position:absolute;left:0;top:0;width:100%}.ytp-chrome-bottom{position:absolute;left:12px;right:12px;bottom:0;height:52px;z-index:59;color:#fff;border-top:3px solid rgba(255,255,255,.35);display:flex;align-items:center;gap:22px;font-weight:500}
+ytd-watch-metadata h1{font-size:20px;line-height:28px;margin:12px 0;font-weight:700}#owner{display:flex;gap:12px;align-items:center}#owner i{width:40px;height:40px;border-radius:50%;background:#e2793c}#owner button,#actions button{height:36px;border:0;border-radius:18px;padding:0 16px;font:500 14px Roboto,Arial,Inter;background:#f2f2f2}#owner button{background:#0f0f0f;color:#fff}
+#top-row{display:flex;justify-content:space-between}#actions{display:flex;gap:8px}#description{background:#f2f2f2;border-radius:12px;padding:12px;margin:12px 0 24px}
+ytd-comment-thread-renderer{display:flex;gap:16px;margin:16px 0 24px}ytd-comment-thread-renderer>i{flex:0 0 40px;height:40px;border-radius:50%}
+yt-lockup-view-model{display:flex;gap:8px;margin-bottom:8px}yt-lockup-view-model .thumb{flex:0 0 168px;border-radius:8px}yt-lockup-view-model h3{font-size:14px;line-height:20px;font-weight:500}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<ytd-app>
+  <div id="content" class="style-scope ytd-app">
+    <div id="masthead-container" class="style-scope ytd-app"><ytd-masthead id="masthead" role="banner"><div id="container" class="style-scope ytd-masthead">
+      <div id="start"><span class="burger"></span><a href="/" id="logo"><i></i>Testtube</a></div>
+      <div id="center"><form><input name="search_query" placeholder="Search" aria-label="Search"><button type="button" aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0f0f0f" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 6 6"/></svg></button></form></div>
+      <div id="end"><b>G</b></div></div></ytd-masthead></div>
+    <div id="guide" class="style-scope ytd-app"><ytd-guide-renderer role="navigation"></ytd-guide-renderer></div>
+    <ytd-page-manager id="page-manager" class="style-scope ytd-app"></ytd-page-manager>
+  </div>
+</ytd-app>
+<script>
+const T=['I built a tiny city that runs on rain','Why every bridge hums a different note','72 hours in the quietest town on Earth','The keyboard that types with your eyes','How to fold a paper boat that never sinks','Cooking with only a candle','A robot learned to be bored','This map shows every light in India','The last lighthouse keeper','Drawing a perfect circle, 400 times','What the deep sea sounds like at night','Can you outrun a thunderstorm?','I slept in a glass house for a week','Tiny desk, huge orchestra','The mathematics of juggling','Old trains, new tracks','One lens, one street, one year','Making ink from rust','How cats see your living room','The slowest race in the world'];
+const C=['Paper Atlas','Kiran Makes','Slow Signal','Night Lab','Ora & Finch','Field Notes'];
+let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const hue=()=>Math.floor(R()*360);
+function art(w,h){const a=hue(),b=(a+40+R()*80)%360,c=(a+180)%360;let s='';
+ const k=Math.floor(R()*4);
+ if(k===0)for(let i=0;i<5;i++)s+=`<path d="M0 ${h*(.45+i*.12)} Q${w*.25} ${h*(.2+i*.12+R()*.2)} ${w*.5} ${h*(.45+i*.11)} T${w} ${h*(.4+i*.12)} V${h} H0Z" fill="hsl(${a+i*9} 55% ${62-i*11}%)"/>`;
+ if(k===1)for(let i=0;i<16;i++){const x=i*w/16,H=h*(.25+R()*.5);s+=`<rect x="${x}" y="${h-H}" width="${w/16-2}" height="${H}" fill="hsl(${b} 35% ${18+R()*22}%)"/>`;for(let j=0;j<6;j++)if(R()>.4)s+=`<rect x="${x+4}" y="${h-H+8+j*16}" width="5" height="7" fill="hsl(45 95% 65%)"/>`}
+ if(k===2)for(let i=0;i<26;i++)s+=`<circle cx="${R()*w}" cy="${R()*h}" r="${R()*h*.17}" fill="hsl(${a+R()*70} 75% ${40+R()*35}%)" opacity=".75"/>`;
+ if(k===3)s=`<circle cx="${w*.68}" cy="${h*.4}" r="${h*.24}" fill="hsl(${c} 90% 70%)"/><path d="M0 ${h} L${w*.3} ${h*.35} L${w*.52} ${h*.75} L${w*.7} ${h*.5} L${w} ${h}Z" fill="hsl(${a} 40% 22%)"/>`;
+ return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="hsl(${a} 70% 72%)"/><stop offset="1" stop-color="hsl(${b} 65% 45%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>${s}</svg>`)}
+const vid=()=>Array.from({length:11},()=>'abcdefghijkmnpqrstuvwxyzABCDEFGHJK0123456789_-'[Math.floor(R()*46)]).join('');
+const dot=()=>`background:hsl(${hue()} 60% 55%)`;
+const len=()=>`${1+Math.floor(R()*24)}:${String(Math.floor(R()*60)).padStart(2,'0')}`;
+const item=(t)=>{const v=vid();return `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" items-per-row="3" rendered-from-rich-grid><div id="content" class="style-scope ytd-rich-item-renderer"><div class="lockup"><a class="thumb yt-lockup-view-model__content-image" href="/watch?v=${v}&pp=ygU"><img alt="" src="${art(480,270)}"><span>${len()}</span></a><div class="details"><i style="${dot()}"></i><div><h3 title="${t}"><a href="/watch?v=${v}">${t}</a></h3><div class="meta">${C[Math.floor(R()*6)]}<br>${Math.floor(R()*900)}K views · ${1+Math.floor(R()*11)} months ago</div></div></div></div></div></ytd-rich-item-renderer>`};
+const short=(t)=>`<ytd-rich-item-renderer class="style-scope ytd-rich-shelf-renderer" is-slim-media><div id="content"><ytm-shorts-lockup-view-model><a class="thumb" href="/shorts/${vid()}"><img alt="" src="${art(200,310)}"></a><div class="details"><div><h3><a href="/shorts/${vid()}">${t}</a></h3><div class="meta">${Math.floor(R()*20)+1}M views</div></div></div></ytm-shorts-lockup-view-model></div></ytd-rich-item-renderer>`;
+const shelf=(name,shorts)=>`<ytd-rich-section-renderer class="style-scope ytd-rich-grid-renderer"><div id="content" class="style-scope ytd-rich-section-renderer"><ytd-rich-shelf-renderer class="style-scope ytd-rich-section-renderer" ${shorts?'is-shorts':''}><div id="dismissible" class="style-scope ytd-rich-shelf-renderer"><div id="rich-shelf-header" class="style-scope ytd-rich-shelf-renderer"><h2><span id="title">${name}</span></h2></div><div id="contents" class="style-scope ytd-rich-shelf-renderer">${Array.from({length:shorts?5:3},()=>shorts?short(T[Math.floor(R()*20)]):item(T[Math.floor(R()*20)])).join('')}</div></div></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>`;
+const pm=document.querySelector('ytd-page-manager');
+document.querySelector('ytd-guide-renderer').innerHTML=['Home','Shorts','Subscriptions','-','You','History','Playlists','Watch later','Liked videos','-','Music','Films','Gaming','News'].map((n,i)=>n==='-'?'<hr>':`<ytd-guide-entry-renderer ${i?'':'active'}><a href="/feed/${n.toLowerCase().replace(/ /g,'-')}" title="${n}"><i></i><span>${n}</span></a></ytd-guide-entry-renderer>`).join('');
+let more=0,feed=null;
+function fill(){if(!feed||!feed.isConnected)return;const h=[];for(let i=0;i<6;i++)h.push(item(T[(more*6+i)%20]));if(more===0)h.push(shelf('Shorts',true));if(more===2)h.push(shelf('Breaking news',false));if(more===4)h.push(shelf('Shorts',true));for(let i=0;i<3;i++)h.push(item(T[(more*7+i+9)%20]));feed.insertAdjacentHTML('beforeend',h.join(''));more++}
+function home(){document.querySelector('ytd-app').removeAttribute('watch');pm.innerHTML=`<ytd-browse page-subtype="home" role="main"><ytd-two-column-browse-results-renderer><div id="primary" style="min-width:0"><ytd-rich-grid-renderer><div id="chips" class="style-scope ytd-rich-grid-renderer">${['All','Music','Woodworking','Live','Podcasts','Robotics','Trains','Recently uploaded'].map(c=>`<button>${c}</button>`).join('')}</div><div id="contents" class="style-scope ytd-rich-grid-renderer"></div></ytd-rich-grid-renderer></div></ytd-two-column-browse-results-renderer></ytd-browse>`;feed=pm.querySelector('#contents');more=0;fill();fill()}
+function watch(){document.querySelector('ytd-app').setAttribute('watch','');const t=T[Math.floor(R()*20)];pm.innerHTML=`<ytd-watch-flexy role="main"><div id="columns" class="style-scope ytd-watch-flexy"><div id="primary" class="style-scope ytd-watch-flexy"><div id="player" class="style-scope ytd-watch-flexy"><ytd-player id="ytd-player"><div id="container"></div></ytd-player></div><div id="below"><ytd-watch-metadata><h1>${t}</h1><div id="top-row"><div id="owner"><i></i><div><b>Paper Atlas</b><div class="meta" style="margin:0">1.2M subscribers</div></div><button>Subscribe</button></div><div id="actions"><button>18K</button><button>Share</button><button>Save</button></div></div><div id="description"><b>412K views · 3 weeks ago</b><br>Everything you see was made by hand over eleven months. Plans and parts are linked below, and yes, the river really does flow uphill for four seconds.</div></ytd-watch-metadata><ytd-comments id="comments"><h2>1,204 comments</h2>${['The way the tram stops for the paper duck made my week.','I have watched this three times and still can’t find where the water goes.','Please never stop making these.','My kid now wants a rain city instead of a birthday cake.'].map(c=>`<ytd-comment-thread-renderer><i style="${dot()}"></i><div><b>@${C[Math.floor(R()*6)].toLowerCase().replace(/\W/g,'')}</b> <span class="meta">2 days ago</span><div>${c}</div></div></ytd-comment-thread-renderer>`).join('')}</ytd-comments></div></div><div id="secondary" class="style-scope ytd-watch-flexy"><div id="secondary-inner"><div id="related"><ytd-watch-next-secondary-results-renderer><div id="items">${Array.from({length:14},(_,i)=>{const v=vid();return `<yt-lockup-view-model><a class="thumb" href="/watch?v=${v}"><img alt="" src="${art(336,188)}"><span>${len()}</span></a><div><h3><a href="/watch?v=${v}">${T[(i*3+1)%20]}</a></h3><div class="meta">${C[i%6]}<br>${Math.floor(R()*900)}K views</div></div></yt-lockup-view-model>`}).join('')}</div></ytd-watch-next-secondary-results-renderer></div></div></div></div></ytd-watch-flexy>`;
+ pm.querySelector('ytd-player').firstChild.innerHTML='<div id="movie_player" class="html5-video-player"><div class="html5-video-container"><video class="video-stream html5-main-video" src="/clip.webm" muted loop autoplay></video></div><div class="ytp-chrome-bottom"><span>▶</span><span>0:42 / 12:08</span></div></div>';scrollTo(0,0)}
+function route(){location.pathname.startsWith('/watch')?watch():home()}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;e.preventDefault();window.__clicked=(window.__clicked||0)+1;history.pushState({},'',a.getAttribute('href'));route()});
+addEventListener('popstate',route);addEventListener('scroll',()=>{if(innerHeight+scrollY>document.documentElement.scrollHeight-900)fill()});
+addEventListener('keydown',e=>{window.__keys=(window.__keys||[]);window.__keys.push(e.key)});
+route();
+</script></body></html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>God Mode</title>
+<link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body class="gm">
+  <header><h1 id="site">…</h1><p id="state"></p></header>
+  <button id="lift" class="main">Lift this page</button>
+  <p id="how">or hold <kbd id="key">`</kbd> on the page</p>
+  <div class="row"><button id="rekey">Change key</button><button id="guide">Show me how</button></div>
+  <section id="mine" hidden>
+    <label class="switch"><span>Use my changes here</span><input type="checkbox" id="on"><i></i></label>
+    <button id="all">Bring everything back</button>
+    <h2 id="count"></h2>
+    <ul id="list"></ul>
+  </section>
+  <script src="../look.js"></script><script src="popup.js"></script>
+</body></html>
