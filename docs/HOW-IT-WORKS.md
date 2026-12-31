@@ -14,6 +14,10 @@
 | `src/lens/view.js` | on first hold | How far to stand back so everything fits, and keeping parts off each other's words |
 | `src/lens/hud.js` | on first hold | The words and buttons on top |
 | `src/lens/lens.js` | on first hold | Motion, gestures, making and undoing changes |
+| `src/link.js` | when sharing | A look packed into a link, and back. `docs/link.js` is the same file |
+| `src/share.js` | when sharing | The two cards: what goes into your link, and what someone else's would do here |
+| `src/door.js` | only on our own page for links | Hands a link over to the extension |
+| `docs/` | the public page for links | What people without God Mode see |
 
 ## The page is never taken apart
 
@@ -32,13 +36,25 @@ Zooming out shows page that was never on screen, so there is no picture of it. `
 
 ## What stays
 
-A look is plain data, version 1, one per site, in `chrome.storage.local` under `look:<host>`. The full shape is at the top of `src/look.js`. It is written to be shareable later: `clean()` already treats anything it reads as untrusted.
+A look is plain data, version 1, one per site, in `chrome.storage.local` under `look:<host>`. The full shape is at the top of `src/look.js`. `clean()` treats anything it reads as untrusted.
 
 Changes are applied as CSS and nothing else. The browser re-applies them by itself when a page rebuilds, so no code watches the page. Two exceptions, only on sites that need them: parts inside shadow roots, and modal dialogs, which have to be closed as well as hidden.
 
 ## Finding a part again
 
 `name.js` ranks every handle an element offers: ids, test ids, custom element names, labels, human-looking class names. Scrambled build-tool names are ignored. If several things match, it looks for what is different inside: a shelf whose links all go to `/shorts/`, a card whose link has this one video id. Counting positions is the last resort, and those rules only apply to pages of the same shape.
+
+## Links
+
+`https://gazzycodes.github.io/god-mode/#1.<data>`, where the data is the changes as JSON, deflated and base64url encoded; three changes take about 220 characters. It sits after the `#`, so no server ever sees it.
+
+With God Mode installed, `door.js` swaps the page for `src/ui/open.html` in the extension itself. "Open" leaves a note in storage for that one tab and goes to the site, where `sentry.js` finds the note and brings in `share.js`. The note is dropped after 30 minutes, or once the person has decided.
+
+`unpack()` lets through public https sites only, and only three kinds of thing per change: a selector the browser itself has parsed, numbers within limits, and a colour. Everything goes through `clean()` again before it is used. What the card says about a part comes from the page it is on, never from the link.
+
+Another person's page is not yours, so each part is judged where it lands. Off until they switch it on: sign-in and payment forms, warnings, most of the page at once, and parts found by position that look different there. Moves are scaled to the width of what the part sits in, and kept inside the window.
+
+Sending has its own check, `reason()`: labels, ids, links and page addresses with words a site's builder would not have written are left out until you say otherwise.
 
 ## Nothing runs when the key is up
 
@@ -48,5 +64,4 @@ No timers, no animation loop, no observers (apart from the two exceptions above)
 
 - New kinds of change: another `op` in `look.js` (`cssFor`, `clean`) and a gesture in `lens.js`.
 - Beams to servers: `scene.js` already draws lines per frame; the server list is read in `header()`.
-- Sharing: serialise `GM.sentry.look`, read it back through `clean()`.
 - `GM.on(event)` reports `arm`, `open`, `hide`, `close`, `idle`; the lesson is built on it.

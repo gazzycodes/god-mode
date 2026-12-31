@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>God Mode</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Hold one key and any website lifts apart in 3D. Throw out what you don't want, and send your version to a friend.">
+<meta property="og:title" content="Someone sent you their own version of a website">
+<meta property="og:description" content="Open it to see what they changed. Made with God Mode by URUJ Labs.">
+<meta property="og:image" content="https://gazzycodes.github.io/god-mode/assets/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/icon32.png">
+<link rel="stylesheet" href="page.css"></head>
+<body>
+<main>
+  <video id="film" src="assets/clip.mp4" poster="assets/card.jpg" muted playsinline autoplay loop width="960" height="540" aria-label="A web page lifts apart in 3D, two adverts and a pop-up fly off, and the page comes back together without them"></video>
+  <h1 id="title">Hold one key and any website lifts apart</h1>
+  <p id="text">Throw out what you don’t want, move what you do, let go. It stays that way, and you can send your version to a friend.</p>
+
+  <section id="computer">
+    <h2 id="get">Get God Mode for Chrome</h2>
+    <p class="soft">It isn’t in the Chrome Web Store yet, so it takes a minute by hand.</p>
+    <ol>
+      <li><div>Download it and unzip it</div><a class="button main" href="https://github.com/gazzycodes/god-mode/archive/refs/heads/main.zip">Download God Mode</a></li>
+      <li><div>Open <code>chrome://extensions</code> in a new tab and switch on <b>Developer mode</b>, top right</div><button id="copy">Copy that address</button></li>
+      <li><div>Press <b>Load unpacked</b> and choose the unzipped folder, <code>god-mode-main</code></div></li>
+    </ol>
+    <p id="then" class="soft"></p>
+  </section>
+  <section id="phone" hidden>
+    <h2>Open this link on a computer</h2>
+    <p class="soft">God Mode works in Chrome on a computer. Phones don’t run it.</p>
+    <button id="send" class="main">Copy this link</button>
+  </section>
+  <a id="plain" class="button" hidden></a>
+  <footer>
+    <p>What a friend changed travels inside the link, after the #. Your browser never sends that part anywhere, and this page doesn’t either.</p>
+    <p>God Mode by URUJ Labs, an early version. <a href="https://github.com/gazzycodes/god-mode">Read the code on GitHub</a></p>
+  </footer>
+</main>
+<script src="link.js"></script><script src="page.js"></script>
+</body></html>

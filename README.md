@@ -28,13 +28,27 @@ By URUJ Labs. A Chrome extension, early version.
 
 In a text box, hold `Ctrl` as well. The toolbar button does the same without holding anything, lists every change on the site, and can switch them off or bring everything back.
 
+## Sharing your version of a site
+
+1. Change a site, then press **Share** in the message after you let go, or **Share my version** behind the toolbar button.
+2. Look through what goes into the link. Anything that could give something of yours away is switched off, with the reason next to it.
+3. **Copy link** and send it.
+
+Your friend opens the link and sees every change marked on their own page. Nothing happens until they press **Use it**; then the page lifts, the parts fly off, and it lands. **Undo all** takes back everything that came with the link and leaves their own changes alone.
+
+A friend without God Mode gets a page that shows what it is and how to add it. Once it is added, that page carries on by itself.
+
 ## Updating
 
 Put the new files over the old ones **in the same folder**, then press the round arrow on God Mode's card in `chrome://extensions`. Chrome ties your saved changes to the folder, so a new folder starts empty.
 
 ## Privacy
 
-Everything stays on your computer. The extension makes no network requests at all: no account, no analytics, no server. To lift a page it takes a picture of the tab, uses it to draw, and throws it away when you let go. What it saves is the short list of changes you made per site, in Chrome's own local storage.
+Everything stays on your computer. The extension makes no network requests at all: no account, no analytics, no server. To lift a page it takes a picture of the tab, uses it to draw, and throws it away when you let go. It never sends anything by itself. What it saves is the short list of changes you made per site, in Chrome's own local storage.
+
+A link you share holds the changes themselves: which parts, and what happens to them. No names, no text from the page, and the address of the exact page only if you switch that on. The changes come after the `#` in the link, which browsers never send to a server, so nobody but the person you give the link to gets them. Opening a link does load our page from GitHub, like opening any web page.
+
+A link can only hide, move and resize things. It can't run anything, and everything in it is checked as if a stranger wrote it.
 
 Chrome will say it can "read and change all your data on all websites". It needs that to notice the key on any page and to keep your changes in place when you come back.
 

@@ -3,7 +3,10 @@
 // can't wipe it, and open the lesson after install.
 
 const LENS = ['src/lens/scan.js', 'src/lens/name.js', 'src/lens/scene.js', 'src/lens/view.js', 'src/lens/hud.js', 'src/lens/lens.js'];
+const SHARE = ['src/link.js', 'src/share.js'];
 const CAPTURE_GAP = 510;   // Chrome allows two pictures a second
+
+const HOME = 'https://gazzycodes.github.io/god-mode/';
 
 let lastCapture = 0;
 let fonts = null;
@@ -40,6 +43,14 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     lift(sender.tab, m.need).then(reply, (e) => reply({ error: String(e?.message || e) }));
     return true;
   }
+  if (m.t === 'kit') {
+    const tab = sender.tab;
+    // A link is only shown in the tab it was opened in.
+    if (sender.frameId !== 0 || tabIsOurs(tab) || (m.tab && m.tab !== tab.id)) { reply(false); return; }
+    Promise.all([m.need ? loadFonts() : null, chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: m.need ? [...LENS, ...SHARE] : SHARE })])
+      .then(([f]) => reply({ fonts: f }), () => reply(false));
+    return true;
+  }
   if (m.t === 'css') {
     if (sender.frameId !== 0 || tabIsOurs(sender.tab)) { reply(false); return; }
     const where = { target: { tabId: sender.tab.id, documentIds: [sender.documentId] }, origin: 'USER' };
@@ -59,10 +70,15 @@ async function wakeOpenTabs() {
     if (tab.discarded) continue;
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/look.js', 'src/sentry.js'] }).catch(() => {});
     chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['src/relay.js'] }).catch(() => {});
+    // Someone who installed God Mode because of a link still has the link's page open.
+    if (tab.url?.startsWith(HOME)) chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/door.js'] }).catch(() => {});
   }
 }
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  // Someone who came for a friend's link wants to see that first; the lesson waits behind it.
+  const [link] = reason === 'install' ? (await chrome.tabs.query({ url: `${HOME}*` })).filter((t) => t.url.includes('#1.')) : [];
   wakeOpenTabs();
-  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/welcome.html') });
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/welcome.html'), active: !link });
+  if (link) { chrome.tabs.update(link.id, { active: true }); chrome.windows.update(link.windowId, { focused: true }).catch(() => {}); }
 });

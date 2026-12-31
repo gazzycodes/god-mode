@@ -60,7 +60,7 @@
       setTimeout(() => { if (S === me && !me.closing) hud.visible(true); }, me.calm ? 0 : 200);
       me.last = performance.now();
       wake();
-      GM.on?.('open');
+      GM.tell('open');
       perf.opens.push({ decode: t1 - t0, scan: t2 - t1, build: performance.now() - t2, parts: me.nodes.length - 1, total: performance.now() - t0 });
     } catch (e) {
       finish(me);
@@ -276,6 +276,7 @@
       const gap = now - me.last;
       const dt = clamp(gap / 1000, 0.001, 0.05);
       me.last = now;
+      me.clock = (me.clock || 0) + clamp(gap / 1000, 0, 0.4);    // real time, however few frames there are
       const c0 = performance.now();
       const moving = step(me, dt);
       if (S !== me) return;
@@ -373,6 +374,7 @@
     const steady = GM.Scene.look({ ...cam, ...restTilt(me, cam.s) }, me.vw, me.vh).eye;
     GM.view.hang(me.inOrder, scene.view.eye, out ? scene.view.eye : steady, me.boost);
     run(sketch(me));
+    if (!out) run(dealing(me));
 
     if (me.held) run(carry(me, dt)); else run(swing(me, dt));
     run(fly(me, dt));
@@ -661,9 +663,11 @@
       try { const h = new URL(r.name).hostname; if (h && h.split('.').slice(-2).join('.') !== location.hostname.split('.').slice(-2).join('.')) servers.add(h); } catch { /* odd url */ }
     }
     const edits = GM.look.live(GM.sentry.look, GM.sentry.shape).length;
-    hud.header(location.protocol === 'chrome-extension:' ? 'Practice page' : GM.sentry.host, `<b>${count}</b> parts` + (servers.size ? ` · talking to <b>${servers.size}</b> other ${servers.size === 1 ? 'server' : 'servers'}` : '') + (edits ? ` · <b>${edits}</b> ${edits === 1 ? 'change' : 'changes'} by you` : ''));
+    hud.header(location.protocol === 'chrome-extension:' ? 'Practice page' : GM.sentry.host, `<b>${count}</b> parts` + (servers.size ? ` · talking to <b>${servers.size}</b> other ${servers.size === 1 ? 'server' : 'servers'}` : '') + (edits ? ` · <b>${edits}</b> ${edits === 1 ? 'change' : 'changes'} here` : ''));
+    if (me.deal) return hud.buttons('');   // it plays by itself and is over in a moment
     hud.buttons((me.made.length ? `<button data-act="undo">${ICON.undo}Undo <kbd>Z</kbd></button>` : '') +
       (edits ? '<button data-act="clear">Bring everything back</button>' : '') +
+      (edits && GM.sentry.canShare ? `<button data-act="share">${ICON.share}Share</button>` : '') +
       (me.opts.latched ? '<button class="main" data-act="done">Done <kbd>Esc</kbd></button>' : ''));
   }
   function hints() {
@@ -891,6 +895,7 @@
     const me = S;
     const n = me.pin || me.over;
     if (name === 'done') return close();
+    if (name === 'share') { me.next = GM.sentry.share; return close(); }
     if (name === 'zoom-in') return zoom(1.28);
     if (name === 'zoom-out') return zoom(1 / 1.28);
     if (name === 'fit') return refit();
@@ -914,7 +919,7 @@
 
   const editFor = (n) => {
     const look = GM.sentry.look;
-    return look.edits.find((e) => e.op === 'place' && !e.at.in && n.part.els.some((el) => { try { return el.matches(e.at.sel); } catch { return false; } }));
+    return look.edits.findLast((e) => e.op === 'place' && !e.at.in && n.part.els.some((el) => { try { return el.matches(e.at.sel); } catch { return false; } }));
   };
 
   // A pop-up is more than its box: there is the dimmed sheet behind it, and often the
@@ -943,7 +948,62 @@
       if (part.els[0].closest?.('dialog:modal')) at.modal = true;
     }
     const d = GM.name.describe(part);
-    return { edit: { op: 'hide', at, name: d.name, kind: d.kind, many: all ? where.count : 0 }, where, unveil: !!(around || behind.length) };
+    return { edit: { op: 'hide', at, name: d.name, kind: d.kind, many: all ? where.count : 0, box: [Math.round(part.full.w), Math.round(part.full.h)] }, where, unveil: !!(around || behind.length) };
+  }
+
+  // What lay behind a pop-up was never in the picture. Draw it once the pop-up leaves.
+  function uncover(me, top, members) {
+    if (!top.part.floats) return;
+    const a = { x: top.full0.x + top.ox / top.k, y: top.full0.y + top.oy / top.k, w: top.w / top.k, h: top.h / top.k };
+    for (const n of me.nodes) {
+      if (!n.part || n.gone || n.mode !== 0 || n.queued || members.includes(n) || n.part.floats || !(n.part.words.length || n.part.media)) continue;
+      const w = n.w / n.k, h = n.h / n.k, x = n.full0.x + n.ox / n.k, y = n.full0.y + n.oy / n.k;
+      const over = Math.max(0, Math.min(a.x + a.w, x + w) - Math.max(a.x, x)) * Math.max(0, Math.min(a.y + a.h, y + h) - Math.max(a.y, y));
+      if (over < w * h * 0.06 || (n.part.media && !/^(IMG|VIDEO|CANVAS)$/.test(n.part.media.tagName))) continue;
+      n.queued = true; me.todo.push(n);
+    }
+  }
+  function launch(me, n, members, vel, hit, record, delay = 0) {
+    uncover(me, n, members);
+    for (const m of members) { m.up = null; record.nodes.push(m); }
+    (me.flying ||= []).push({ n, members, vel, spin: [clamp(-vel[1] / 900, -3, 3), clamp(vel[0] / 900, -3, 3), clamp(vel[0] / 2600, -1, 1)], t: -delay, fuse: me.calm ? 0.16 : 0.13, hit, record });
+  }
+
+  // Changes that came in a link, played out by themselves: each part is thrown or glides
+  // to its new place, then the page lands. Saving is up to whoever asked.
+  function deal(edits) {
+    const me = S;
+    const gap = Math.min(0.34, 2.6 / edits.length);
+    const from = me.clock || 0, last = 1.05 + edits.length * gap + 0.95;
+    me.deal = edits.map((e, i) => ({ e, at: from + 1.05 + i * gap }));
+    me.dealt = from + last;
+    // A computer too slow to play it still gets its page back in time.
+    if (!GM.byHand) setTimeout(() => { if (S === me && me.deal) { me.deal = null; close(); } }, last * 1000 + 2500);
+    hud.note(`<span class="what"><b>${many(edits.length, 'change')}</b> from the link</span>`);
+    header();
+    wake();
+  }
+  function dealing(me) {
+    if (!me.deal) return false;
+    me.over = me.leaf = null;
+    while (me.deal[0] && me.clock >= me.deal[0].at) dealOne(me, me.deal.shift().e);
+    if (!me.deal.length && me.clock > me.dealt) { me.deal = null; close(); }
+    return true;
+  }
+  function dealOne(me, e) {
+    const is = (el) => { try { return el.matches(e.at.sel); } catch { return false; } };
+    if (e.op === 'hide') {
+      const record = { kind: 'hid', nodes: [] };
+      for (const n of [...me.nodes]) {
+        if (!n.id || n.gone || n.fade || record.nodes.includes(n) || !n.part.els.some(is)) continue;
+        const x = n.x + n.w / 2, k = 1000 / scene.cam.s;
+        launch(me, n, group(n), [(x > me.vw / 2 ? 1.7 : -1.7) * k, -0.75 * k, 260], { x, y: n.y + n.h / 2 }, record, 0.03 * record.nodes.length);
+      }
+      if (me.sheets.some((s) => s.els.some(is))) me.veilOff = true;
+    }
+    GM.sentry.show(e);
+    rescan();
+    for (const ms of [260, 900]) setTimeout(() => { if (S === me && !me.closing) rescan(); }, ms);
   }
 
   function throwOut(h, v, all) {
@@ -956,23 +1016,19 @@
     const pace = clamp(len, 1.1, 3.4) / len;
     const vel = [v.x * k * pace, v.y * k * pace, 260];
     const record = { kind: 'hid', nodes: [] };
-    const launch = (n, members, delay) => {
-      for (const m of members) { m.up = null; record.nodes.push(m); }
-      (me.flying ||= []).push({ n, members, vel, spin: [clamp(-vel[1] / 900, -3, 3), clamp(vel[0] / 900, -3, 3), clamp(vel[0] / 2600, -1, 1)], t: -delay, fuse: me.calm ? 0.16 : 0.13, hit: h.from, record });
-    };
-    launch(h.n, h.members, 0);
+    launch(me, h.n, h.members, vel, h.from, record);
     if (plan.unveil) { me.veilOff = true; record.unveil = true; }
     if (all) {
       let i = 0;
       for (const n of [...me.nodes]) {
         if (!n.id || n === h.n || n.gone || record.nodes.includes(n)) continue;
-        if (n.part.els.some((el) => { try { return el.matches(plan.edit.at.sel); } catch { return false; } })) launch(n, group(n), 0.03 * ++i);
+        if (n.part.els.some((el) => { try { return el.matches(plan.edit.at.sel); } catch { return false; } })) launch(me, n, group(n), vel, h.from, record, 0.03 * ++i);
       }
     }
     const edit = GM.sentry.add(plan.edit);
     record.edits = [edit];
     me.made.push(record);
-    GM.on?.('hide', edit);
+    GM.tell('hide', edit);
     const mates = all ? null : GM.name.address(h.n.part, true);
     me.offer = null;
     if (!all && h.n.part.repeated && mates && mates.count >= 1) me.offer = { part: h.n.part, sel: mates.at, count: mates.count };
@@ -1007,7 +1063,7 @@
       const cs = getComputedStyle(el);
       const was = px(cs.translate) || [0, 0];
       const d = GM.name.describe(n.part);
-      edit = { op: 'place', at: where.at, to: { x: was[0] + dx, y: (was[1] || 0) + dy, s, rel: cs.position === 'static' }, name: d.name, kind: d.kind, many: 0 };
+      edit = { op: 'place', at: where.at, to: { x: was[0] + dx, y: (was[1] || 0) + dy, s, rel: cs.position === 'static' }, name: d.name, kind: d.kind, many: 0, box: [Math.round(n.part.full.w), Math.round(n.part.full.h)], wide: el.parentElement?.clientWidth || 0 };
     }
     edit.to.x = Math.round(edit.to.x); edit.to.y = Math.round(edit.to.y); edit.to.s = Math.round(edit.to.s * 100) / 100;
     // Laid over other things, see-through text would be unreadable.
@@ -1081,9 +1137,13 @@
     me.loose_ = loose;
     const busy = new Set((me.flying || []).flatMap((f) => f.members));
     const seen = new Set();
+    // A wrapper and the one thing in it count as one part until more comes into view. When
+    // they come apart, the picture belongs to the inner one.
+    const owner = new Map();
+    for (const p of parts) for (const el of p.els) owner.set(el, p);
     for (const p of parts) {
       let n = null;
-      for (const el of p.els) { const c = me.byEl.get(el); if (c && !seen.has(c)) { n = c; break; } }
+      for (const el of p.els) { const c = me.byEl.get(el); if (c && !seen.has(c) && (owner.get(c.part.els.at(-1)) ?? p) === p) { n = c; break; } }
       if (!n) n = me.nodes.find((c) => c.part && !c.gone && !seen.has(c) && !c.part.els[0].isConnected && twin(c.part, p)) || null;
       if (n && busy.has(n)) continue;
       if (!n) {
@@ -1211,12 +1271,29 @@
     return true;
   }
 
+  // A colourful CSS gradient, near enough: its colours along its direction.
+  function blendOf(css) {
+    const m = css.match(/^linear-gradient\((?:(-?[\d.]+)deg|to ([a-z ]+))?,?\s*(.+)\)$/);
+    if (!m) return null;
+    const stops = [...m[3].matchAll(/((?:rgba?|color|oklch|oklab|lab|lch|hsla?)\([^()]*\))\s*(?:([\d.]+)%)?/g)].map((x) => ({ css: x[1], at: x[2] ? x[2] / 100 : null }));
+    if (stops.length < 2 || stops.length > 8 || stops.some((s) => rgba(s.css)[3] < 0.5) || stops.every((s) => calmColor(rgba(s.css)))) return null;
+    const side = { top: 0, right: 90, bottom: 180, left: 270, 'right top': 45, 'right bottom': 135, 'left bottom': 225, 'left top': 315 };
+    return { stops, turn: (m[1] != null ? +m[1] : side[(m[2] || 'bottom').split(' ').sort().reverse().join(' ')] ?? 180) * Math.PI / 180 };
+  }
+  function wash(g, { stops, turn }, r) {
+    const x = r.x + r.w / 2, y = r.y + r.h / 2, l = (Math.abs(r.w * Math.sin(turn)) + Math.abs(r.h * Math.cos(turn))) / 2;
+    const f = g.createLinearGradient(x - Math.sin(turn) * l, y + Math.cos(turn) * l, x + Math.sin(turn) * l, y - Math.cos(turn) * l);
+    stops.forEach((s, i) => f.addColorStop(clamp(s.at ?? i / (stops.length - 1), 0, 1), s.css));
+    g.fillStyle = f; g.fillRect(r.x, r.y, r.w, r.h);
+  }
+
   // { canvas } a drawing, { fill } plain glass or one colour, { photo } a picture the
   // browser won't let us copy into WebGL, shown as an element laid over the panel.
   function drawing(p) {
     const box = p.rect, dpr = devicePixelRatio || 1;
-    const bg = rgba(getComputedStyle(p.face?.isConnected ? p.face : p.els[0]).backgroundColor);
-    const fill = bg[3] > 0.5 && !calmColor(bg) ? [bg[0], bg[1], bg[2], 1] : PANE;
+    const face = getComputedStyle(p.face?.isConnected ? p.face : p.els[0]);
+    const bg = rgba(face.backgroundColor), blend = blendOf(face.backgroundImage);
+    const fill = blend ? [...rgba(blend.stops[0].css).slice(0, 3), 1] : bg[3] > 0.5 && !calmColor(bg) ? [bg[0], bg[1], bg[2], 1] : PANE;
     const s = Math.min(2, dpr, 1500 / Math.max(box.w, box.h));
     let c = null, g = null, photo = null;
     const start = () => {
@@ -1225,6 +1302,7 @@
       g = c.getContext('2d');
       g.fillStyle = `rgba(${fill.slice(0, 3).map((v) => Math.round(v * 255))},${fill[3]})`; g.fillRect(0, 0, c.width, c.height);
       g.scale(s, s); g.translate(-box.x, -box.y);
+      if (blend) wash(g, blend, box);
       return g;
     };
     const skip = new Set(p.kids.map((k) => k.els[0]));
@@ -1279,6 +1357,7 @@
         h.beginPath(); h.moveTo(x - k * 1.5, y + k); h.lineTo(x - k * 0.4, y - k * 0.5); h.lineTo(x + k * 0.3, y + k * 0.35); h.lineTo(x + k * 0.7, y - k * 0.1); h.lineTo(x + k * 1.5, y + k); h.closePath(); h.stroke();
       }
     };
+    if (blend) start();
     draw(p.els[0], true);
     return { canvas: c, fill, photo };
   }
@@ -1345,8 +1424,8 @@
     scene?.unload();
     idleTimer = setTimeout(() => { scene?.destroy(); scene = null; hud = null; }, 25000);
     me.opts.onClose();
-    GM.on?.('close', me.made.length);
-    if (me.made.length) after(me);
+    GM.tell('close', me.made.length);
+    if (me.next) me.next(); else if (me.made.length) after(me);
   }
 
   function after(me) {
@@ -1363,12 +1442,12 @@
       else r.edits.forEach((e) => GM.sentry.remove(e.id));
       if (made.length) say(`${many(made.length, 'change')} left`); else GM.hud.showToast('Undone.', {}, 1800);
     };
-    const say = (text) => GM.hud.showToast(`<span class="what"><b>${esc(text)}</b> on ${location.protocol === 'chrome-extension:' ? 'this page' : esc(GM.sentry.host)}. It stays this way.</span><button data-act="undo">${ICON.undo}Undo</button>`, { undo: back });
+    const say = (text) => GM.hud.showToast(`<span class="what"><b>${esc(text)}</b> on ${location.protocol === 'chrome-extension:' ? 'this page' : esc(GM.sentry.host)}. It stays this way.</span><button data-act="undo">${ICON.undo}Undo</button>` + (GM.sentry.canShare ? `<button data-act="share">${ICON.share}Share</button>` : ''), { undo: back, share: () => { GM.hud.hideToast(); GM.sentry.share(); } });
     say(words[0].toUpperCase() + words.slice(1));
   }
 
   // For tests and recordings: with GM.byHand set, time only moves when told to.
   const advance = (ms, quiet) => { if (S) { S.unseen = quiet; tick(S.last + ms); if (S) S.unseen = false; } };
 
-  GM.lens = { advance, zoom, pan, refit, aimCam: () => aimCam(S), open, close, key, pointer, hideToast: GM.hud.hideToast, get state() { return S; }, get scene() { return scene; }, get hud() { return hud; } };
+  GM.lens = { deal, advance, zoom, pan, refit, aimCam: () => aimCam(S), open, close, key, pointer, hideToast: GM.hud.hideToast, get state() { return S; }, get scene() { return scene; }, get hud() { return hud; } };
 })();

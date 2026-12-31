@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Chess club</title>
+<!-- A small club site for sharing tests: looks different signed in and out (?in), has parts
+     without names, labels with people's names in them, a sign-in form, a warning, a /games page. -->
+<style>*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui;background:#fbfaf6;color:#222}.wrap{width:min(1400px,94vw);margin:0 auto}
+header{display:flex;gap:20px;padding:16px 0;border-bottom:1px solid #ddd}.cols{display:grid;grid-template-columns:3fr 1fr;gap:20px;margin-top:20px}
+.cols>*,.row>*{background:#fff;border:1px solid #ddd;border-radius:10px;padding:16px}.row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
+[role=alert]{background:#fff3d6;padding:12px 16px;margin-top:16px;border-radius:8px}form{display:grid;gap:8px}</style></head><body><div class="wrap">
+<header><b>Rook and Pawn</b><nav aria-label="Main navigation"><a href="/">Home</a> <a href="/games">Games</a></nav></header>
+<div id="app"></div></div>
+<script>
+const inn = new URLSearchParams(location.search).has('in') || sessionStorage.in, games = location.pathname.startsWith('/games');
+document.getElementById('app').innerHTML = games
+  ? '<div class="row" id="games">' + [1,2,3].map((i) => `<div><h3>Board ${i}</h3>White to move.</div>`).join('') + '</div><div id="clock">Clock 09:41</div>'
+  : `<div role="alert" id="notice">Someone tried to sign in to your account from a new place.</div>
+     <div id="promo">Join our winter course. Twelve evenings, one board, hot chocolate.</div>
+     ${inn ? '<section aria-label="Messages from Anna Petrova" style="margin-top:16px">Anna: same time next week?</section>' : '<form id="login" style="margin-top:16px"><input placeholder="Name"><input type="password" placeholder="Password"><button type="button" onclick="sessionStorage.in=1;location.reload()">Sign in</button></form>'}
+     <div class="cols"><div id="news"><h2>News</h2>The hall is warm again.</div><div id="table"><h2>Table</h2>1. Ines 2. Otto</div></div>
+     <div class="row">${inn ? '<div><h3>Your rating</h3>1412, up nine this month. Keep going, the spring open is close and there are places left.</div>' : ''}<div><h3>Coffee</h3>Milk is out.</div><div><h3>Puzzle</h3>Mate in two.</div></div>`;
+</script></body></html>

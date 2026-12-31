@@ -89,6 +89,7 @@
   const ICON = {
     undo: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.2a3.8 3.8 0 0 1 0 7.5H6"/></svg>',
     bin: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+    share: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2M5 4.6 8 1.8l3 2.8M3.5 7.5v6h9v-6"/></svg>',
     size: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13h4V9M7 3H3v4M13 13 3 3"/></svg>',
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -213,5 +214,5 @@
     toast.root = root;
   }
 
-  GM.hud = { createHud, showToast, hideToast, useFonts, ICON, esc, many };
+  GM.hud = { shell, show, hide, createHud, showToast, hideToast, useFonts, ICON, esc, many };
 })();

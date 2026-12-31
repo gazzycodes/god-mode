@@ -22,9 +22,12 @@ async function start() {
 function render() {
   const n = look.edits.length;
   if (!usable) say(/^https?:/.test(tab?.url || '') ? 'Reload this page once, then try again.' : 'Chrome keeps its own pages closed to extensions. Try any website.');
-  else say(n ? (look.on ? `${n} ${n === 1 ? 'change' : 'changes'} by you` : 'Your changes are switched off') : 'Nothing changed here yet');
+  else say(n ? (look.on ? `${n} ${n === 1 ? 'change' : 'changes'} here` : 'Your changes are switched off') : 'Nothing changed here yet');
   $('mine').hidden = !n;
   $('on').checked = look.on;
+  const linked = look.edits.filter((e) => e.from).length;
+  $('back').hidden = !linked || linked === n; $('back').textContent = `Bring back only what the link changed (${linked})`;
+  $('share').hidden = !/^https:/.test(tab?.url || '') || !usable;
   $('count').textContent = `Changed here (${n})`;
   $('list').replaceChildren(...[...look.edits].reverse().map((e) => {
     const li = document.createElement('li');
@@ -32,6 +35,7 @@ function render() {
     const b = document.createElement('b'); b.textContent = e.name;
     const s = document.createElement('span');
     s.textContent = e.op === 'place' ? 'moved or resized' : e.many ? `removed, with all like it` : `removed ${e.kind === 'part' ? '' : e.kind}`.trim();
+    if (e.from) s.textContent += ', from a link';
     div.append(b, s);
     const back = document.createElement('button'); back.textContent = 'Bring back';
     back.onclick = () => { look.edits = look.edits.filter((x) => x.id !== e.id); save(); };
@@ -48,6 +52,8 @@ async function save() {
 $('lift').onclick = async () => { await chrome.tabs.sendMessage(tab.id, { t: 'latch' }, { frameId: 0 }).catch(() => {}); window.close(); };
 $('on').onchange = () => { look.on = $('on').checked; save(); };
 $('all').onclick = () => { look.edits = []; save(); };
+$('back').onclick = () => { look.edits = look.edits.filter((e) => !e.from); save(); };
+$('share').onclick = async () => { await chrome.tabs.sendMessage(tab.id, { t: 'share' }, { frameId: 0 }).catch(() => {}); window.close(); };
 $('guide').onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/welcome.html') }); window.close(); };
 $('rekey').onclick = () => {
   const how = $('how');

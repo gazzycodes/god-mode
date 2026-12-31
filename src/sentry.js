@@ -7,6 +7,7 @@
   if (GM.sentry?.alive()) return;
   const { hostOf, pathShape, compile, clean, newId, keyFor, live, DEFAULT_KEY } = GM.look;
 
+  GM.share = null;          // an older copy belongs to an older version of this script
   const HOLD_MS = 170;      // shorter than this is a tap and belongs to the page
   const ARM_MS = 50;        // the picture is asked for early so the lift feels instant
   const host = hostOf(location);
@@ -92,13 +93,19 @@
     }
   }
 
-  async function persist(change) {
+  // One at a time: two changes in the same moment must not overwrite each other.
+  let saving = Promise.resolve();
+  let waiting = 0, mine = 0;      // our own writes still on their way, and the time of the last one
+  const persist = (change) => { waiting++; return (saving = saving.then(() => save(change)).catch(() => {}).finally(() => { waiting--; })); };
+  async function save(change) {
     const got = await chrome.storage.local.get(storeKey);
     const fresh = clean(got[storeKey], host);
     change(fresh);
-    fresh.updated = Date.now();
+    fresh.updated = Math.max(Date.now(), mine + 1, (got[storeKey]?.updated || 0) + 1);
     if (fresh.edits.length || !fresh.on) await chrome.storage.local.set({ [storeKey]: fresh });
     else await chrome.storage.local.remove(storeKey);
+    mine = fresh.updated;
+    if (waiting === 1) { look = fresh; apply(); }     // with whatever another tab changed meanwhile
   }
   const put = (l, edit) => {
     const i = l.edits.findIndex((e) => e.id === edit.id);
@@ -110,6 +117,10 @@
   const add = (edit) => { edit.id ||= newId(); edit.t ||= Date.now(); put(look, edit); look.on = true; apply(); persist((l) => { l.on = true; put(l, edit); }); return edit; };
   const remove = (id) => { drop(look, id); apply(); return persist((l) => drop(l, id)); };
   const clear = () => { const was = look.edits; look.edits = []; apply(); persist((l) => { l.edits = []; }); return was; };
+  // Changes from a link: shown one by one while they fly off, saved together at the end.
+  const show = (edit) => { put(look, edit); look.on = true; apply(); };
+  const keep = (edits) => { for (const e of edits) put(look, e); look.on = true; apply(); return persist((l) => { l.on = true; edits.forEach((e) => put(l, e)); }); };
+  const returnLink = (from) => { const not = (e) => e.from !== from; look.edits = look.edits.filter(not); apply(); return persist((l) => { l.edits = l.edits.filter(not); }); };
   const restore = (edits) => { for (const e of edits) put(look, e); apply(); persist((l) => edits.forEach((e) => put(l, e))); };
 
   // ------------------------------------------------------------ the hold key
@@ -136,7 +147,7 @@
     const mine = ++ticket;
     const get = async () => {
       // Our own message must not end up in the picture; give the screen a moment to drop it.
-      const cleared = [GM.lens?.hideToast?.(), GM.on?.('arm')].some(Boolean);
+      const cleared = [GM.lens?.hideToast?.(), GM.tell('arm')].some(Boolean);
       if (cleared) await new Promise((r) => { setTimeout(r, 90); requestAnimationFrame(() => requestAnimationFrame(r)); });
       if (mine !== ticket) return;
       chrome.runtime.sendMessage({ t: 'lift', need: !GM.lens }).then((res) => {
@@ -154,7 +165,7 @@
     const p = picture; picture = null;
     GM.lens.open(p, { latched, keyLabel: prefs.key.label, onClose: reset });
   }
-  function reset() { if (state !== 'idle') GM.on?.('idle'); timers.forEach(clearTimeout); timers = []; ticket++; state = 'idle'; latched = false; picture = null; }
+  function reset() { if (state !== 'idle') GM.tell('idle'); timers.forEach(clearTimeout); timers = []; ticket++; state = 'idle'; latched = false; picture = null; }
   function release() {
     if (state === 'open') GM.lens.close();
     else if (state === 'armed') reset();
@@ -203,10 +214,26 @@
 
   const onStore = (changes, area) => {
     if (area !== 'local') return;
-    if (changes[storeKey]) { look = clean(changes[storeKey].newValue, host); apply(); }
+    // News of our own earlier writes comes late, and would bring a part back for a moment.
+    const c = changes[storeKey];
+    if (c && !waiting && ((c.newValue || c.oldValue)?.updated || Infinity) >= mine) { look = clean(c.newValue, host); apply(); }
     if (changes.prefs) prefs = { key: DEFAULT_KEY, ...changes.prefs.newValue };
   };
+  // Sharing is rare, so its code is only brought in when someone sends or opens a link.
+  async function bring(tab) {
+    if (!GM.share) {
+      const res = await chrome.runtime.sendMessage({ t: 'kit', need: !GM.lens, tab });
+      if (!res || !GM.share) return false;
+      GM.hud.useFonts(res.fonts);
+    }
+    return true;
+  }
+  const canShare = location.protocol === 'https:';
+  const share = async () => { if (canShare && await bring()) GM.share.send(); };
+  const arrived = () => chrome.storage.local.remove('arrive');
+
   const onMessage = (m, _s, reply) => {
+    if (m.t === 'share') { share(); reply(true); }
     if (m.t === 'frame-key') { if (m.type === 'down') { if (state === 'idle') arm(); } else if (!latched) release(); }
     if (m.t === 'latch') { if (state === 'idle') { latched = true; arm(true); } reply(true); }
     if (m.t === 'count') reply({ host, edits: live(look, shape).length });
@@ -223,9 +250,13 @@
   addEventListener('load', again);
   addEventListener('pageshow', again);
 
-  chrome.storage.local.get([storeKey, 'prefs']).then((got) => {
+  chrome.storage.local.get([storeKey, 'prefs', 'arrive']).then((got) => {
     if (got.prefs) prefs = { key: DEFAULT_KEY, ...got.prefs };
     if (got[storeKey]) { look = clean(got[storeKey], host); apply(); GM.readyAt = performance.now(); }
+    // Someone opened a link to a version of this site in this tab. Show it; nothing changes yet.
+    const a = got.arrive;
+    if (a && a.host === host && canShare && Date.now() - a.t < 30 * 60e3) bring(a.tab).then((ok) => ok && GM.share.receive(a.code)).catch(() => {});
+    else if (a && Date.now() - a.t >= 30 * 60e3) arrived();
   }, () => {});
 
   // The extension was updated or removed under this page: step aside quietly.
@@ -238,7 +269,9 @@
   }
 
   GM.sentry = {
-    host, openRoot, alive, settled: () => pinning, add, remove, clear, restore, apply,
+    host, openRoot, alive, settled: () => Promise.all([pinning, saving]), add, remove, clear, restore, apply, show, keep, returnLink, canShare, share, arrived,
+    // Lift the page without anyone holding the key.
+    lift() { if (state !== 'idle') return false; latched = true; arm(true); return true; },
     get look() { return look; },
     get shape() { return shape; },
     get keyLabel() { return prefs.key.label; },

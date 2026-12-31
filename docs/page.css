@@ -1,0 +1,25 @@
+@font-face{font-family:"God Mode Saira";font-weight:500;font-display:swap;src:url(assets/saira-500.woff2)}
+@font-face{font-family:"God Mode Saira";font-weight:600;font-display:swap;src:url(assets/saira-600.woff2)}
+:root{color-scheme:dark;--ink:#070d14;--ice:#a9e6ff;--text:#e6f6fd;--dim:#a3c2d0;--line:rgba(169,230,255,.22)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ink);color:var(--text);font:500 17px/1.5 "God Mode Saira","Bahnschrift","Segoe UI",system-ui,sans-serif}
+main{width:min(680px,100% - 40px);margin:0 auto;padding:36px 0 56px}
+video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:14px;border:1px solid var(--line);background:#050a10;margin-bottom:34px}
+h1{font-size:clamp(28px,5.4vw,42px);line-height:1.14;font-weight:600;color:#fff;text-wrap:balance;overflow-wrap:anywhere}
+h1 em{font-style:normal;color:var(--ice)}
+#text{margin-top:14px;font-size:20px;color:#cfe3ec;text-wrap:pretty}
+h2{font-size:23px;font-weight:600;color:#fff;margin-top:40px}
+.soft{color:var(--dim)}
+ol{list-style:none;counter-reset:n;padding:0;margin:18px 0}
+li{counter-increment:n;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+li:before{content:counter(n);flex:none;width:32px;height:32px;border-radius:9px;border:1.5px solid var(--ice);display:grid;place-items:center;font-weight:600;color:#fff}
+li div{flex:1 1 240px}li b{font-weight:600;color:#fff}
+code{font:500 .92em ui-monospace,Consolas,monospace;background:#0f1c27;padding:2px 7px;border-radius:6px;color:#dff4ff;white-space:nowrap}
+button,a.button{font:600 16px/1.2 "God Mode Saira","Bahnschrift","Segoe UI",system-ui,sans-serif;min-height:46px;padding:0 20px;border-radius:10px;border:1px solid rgba(169,230,255,.55);background:#12303f;color:#eafaff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;overflow-wrap:anywhere}
+button:hover,a.button:hover{background:#1d4b61}
+.main{background:var(--ice)!important;border-color:var(--ice)!important;color:#04121a!important}.main:hover{background:#d4f3ff!important}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#phone .main{margin-top:16px}#plain{margin-top:22px}
+[hidden]{display:none!important}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:15px}footer p+p{margin-top:8px}footer a{color:var(--ice);text-underline-offset:3px}
+@media (max-width:520px){main{padding-top:18px}li .button,li button{width:100%}}

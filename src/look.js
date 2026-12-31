@@ -1,6 +1,5 @@
 // A "look" is everything someone changed on one site, as plain data.
-// It is the only thing God Mode saves, and it is written so it can later be
-// shared as a link or laid over another site without changing the format.
+// It is the only thing God Mode saves. link.js turns it into a link and back.
 //
 //   { v: 1, host: "youtube.com", on: true, edits: [ edit, ... ] }
 //
@@ -17,7 +16,10 @@
 //     to?: { x, y, s, rel, bg }   for "place": offset in px, size factor, needs position:relative,
 //                              backing colour when it now lies over something else
 //     name, kind, many,        words for people, never used for matching
-//     t                        when
+//     t,                       when
+//     from?,                   tag of the link it came from, so all of that can be taken back at once
+//     box?: [w, h], wide?      the part's size and its container's width when it was changed,
+//                              to judge and refit the change on someone else's screen
 //   }
 (() => {
   const GM = (globalThis.GM ??= {});
@@ -74,7 +76,7 @@
     return { css: css.join('\n'), deep, modal };
   }
 
-  // Anything read from storage (and, later, from a shared link) goes through here.
+  // Anything read from storage or from a shared link goes through here.
   function clean(raw, host) {
     const look = { v: VERSION, host, on: true, edits: [] };
     if (!raw || typeof raw !== 'object' || raw.v !== VERSION) return look;
@@ -97,12 +99,16 @@
         name: String(e.name || 'Part').slice(0, 60), kind: String(e.kind || 'part').slice(0, 24),
         many: num(e.many, 0) || 0, t: num(e.t, 0),
       };
+      if (typeof e.from === 'string' && e.from) edit.from = e.from.slice(0, 12);
+      if (Array.isArray(e.box)) edit.box = [num(e.box[0], 0), num(e.box[1], 0)];
+      if (e.wide) edit.wide = num(e.wide, 0);
       if (e.op === 'place') {
         edit.to = {
           x: num(e.to?.x, 0), y: num(e.to?.y, 0),
           s: Math.min(6, Math.max(0.2, num(e.to?.s, 1))), rel: !!e.to?.rel,
         };
-        if (/^[a-z]+\([\d.,%\s/a-z-]+\)$/i.test(e.to?.bg || '')) edit.to.bg = e.to.bg;
+        // A colour and nothing but: url() here would let a link call home.
+        if (/^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\d.,%\s/a-z-]+\)$/i.test(e.to?.bg || '')) edit.to.bg = e.to.bg;
       }
       look.edits.push(edit);
     }
@@ -120,6 +126,9 @@
     const label = e.code === 'Backquote' ? '`' : e.key.length === 1 ? e.key.toUpperCase() : e.code.replace(/^(Control)(Left|Right)$/, '$2 Ctrl');
     return { code: e.code, label };
   }
+
+  // Something happened that other pieces may care about: the lesson, the sharing card.
+  GM.tell = (...what) => [GM.on?.(...what), GM.share?.on(...what)].some(Boolean);
 
   GM.look = { VERSION, keyFrom, hostOf, pathShape, cssFor, compile, clean, newId, keyFor, live, DEFAULT_KEY };
 })();

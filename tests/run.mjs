@@ -12,7 +12,7 @@ const results = [];
 const tests = {};
 const URLS = { tube: 'https://www.youtube.com', news: 'https://news.test', churn: 'https://churn.test', shadow: 'https://shadow.test', strict: 'https://strict.test', dialog: 'https://dialog.test', frame: 'https://frame.test', long: 'https://long.test', board: 'https://board.test', dark: 'https://dark.test', app: 'https://app.test' };
 const CSP = { 'content-security-policy': "default-src 'none'; style-src 'none'; img-src 'none'; script-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'; frame-ancestors 'none'" };
-const routes = { 'www.youtube.com': 'tube.html', 'news.test': 'news.html', 'churn.test': 'churn.html', 'shadow.test': 'shadow.html', 'strict.test': { file: 'strict.html', headers: CSP }, 'dialog.test': 'dialog.html', 'frame.test': 'frame.html', 'embed.test': 'inner.html', 'long.test': 'long.html', 'board.test': 'board.html', 'dark.test': 'tube-dark.html', 'app.test': 'app.html', 'pics.test': 'board.html' };
+const routes = { 'www.youtube.com': 'tube.html', 'news.test': 'news.html', 'churn.test': 'churn.html', 'shadow.test': 'shadow.html', 'strict.test': { file: 'strict.html', headers: CSP }, 'dialog.test': 'dialog.html', 'frame.test': 'frame.html', 'embed.test': 'inner.html', 'long.test': 'long.html', 'board.test': 'board.html', 'dark.test': 'tube-dark.html', 'app.test': 'app.html', 'pics.test': 'board.html', 'chessclub.example': 'club.html', 'tasks.lan': 'club.html', 'daily.pigeon.example': 'pigeon.html', 'dialog.example': 'dialog.html', 'strict.example': { file: 'strict.html', headers: CSP }, 'gazzycodes.github.io': { dir: 'docs', base: '/god-mode/' } };
 const SIZE = { width: 1180, height: 720 };
 
 const ok = (t, name, pass, note = '') => { results.push({ t, name, pass: !!pass }); console.log(`${pass ? '  ok  ' : ' FAIL '} ${t}: ${name}${note !== '' ? `  [${typeof note === 'string' ? note : JSON.stringify(note)}]` : ''}`); };
@@ -511,12 +511,14 @@ tests.app = async (rig, t) => {
 };
 
 // The files of the first version, put to use, then replaced in the same folder.
-tests.keep = async (_rig, t) => {
+tests.keep = (_rig, t) => upgrade(t, 'e42c26b', '0.1.0');
+tests.keep2 = (_rig, t) => upgrade(t, '031f188', '0.2.0');
+async function upgrade(t, commit, version) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gm-old-'));
-  execSync(`git archive e42c26b manifest.json src assets | tar -x -C ${JSON.stringify(dir)}`, { cwd: ROOT });
+  execSync(`git archive ${commit} manifest.json src assets | tar -x -C ${JSON.stringify(dir)}`, { cwd: ROOT });
   const rig = await start({ ...SIZE, routes, ext: dir });
   try {
-    ok(t, 'starts from version 0.1.0', (await rig.sw.evaluate(() => chrome.runtime.getManifest().version)) === '0.1.0');
+    ok(t, `starts from version ${version}`, (await rig.sw.evaluate(() => chrome.runtime.getManifest().version)) === version);
     let p = await visit(rig, URLS.churn);
     await rig.sw.evaluate(() => chrome.storage.local.set({ prefs: { key: { code: 'F2', label: 'F2' } } }));
     await sleep(200);
@@ -528,7 +530,7 @@ tests.keep = async (_rig, t) => {
     await rig.sw.evaluate(() => setTimeout(() => chrome.runtime.reload(), 50)).catch(() => {});
     await sleep(2500);
     const sw = rig.ctx.serviceWorkers().at(-1);
-    ok(t, 'the new version is running', (await sw.evaluate(() => chrome.runtime.getManifest().version)) !== '0.1.0', await sw.evaluate(() => chrome.runtime.getManifest().version));
+    ok(t, 'the new version is running', (await sw.evaluate(() => chrome.runtime.getManifest().version)) !== version, await sw.evaluate(() => chrome.runtime.getManifest().version));
     ok(t, 'every change and setting is still there', JSON.stringify(await sw.evaluate(() => chrome.storage.local.get())) === JSON.stringify(was), Object.keys(was));
     p._gm = null;
     await p.keyboard.down('F2');
@@ -537,6 +539,244 @@ tests.keep = async (_rig, t) => {
     await p.reload(); await sleep(400);
     ok(t, 'and what was removed stays gone', !(await visible(p, '[data-testid=upgrade-promo]')) && (await visible(p, '[data-testid=tile-orders]')));
   } finally { await rig.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// ------------------------------------------------------ sending your version to someone
+
+const CLUB = 'https://chessclub.example';
+const HOME = 'https://gazzycodes.github.io/god-mode/';
+// Press something inside one of our closed shadow roots, with a real mouse.
+async function press(page, host, sel) {
+  const at = await inside(page, ([h, s]) => { const el = document.querySelector(h); const root = el && chrome.dom.openOrClosedShadowRoot(el); const b = root?.querySelector(s); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [host, sel]);
+  if (!at) return false;
+  await page.mouse.click(at.x, at.y); await sleep(220);
+  return true;
+}
+const cardUp = async (page, ms = 5000) => { for (let t = Date.now(); Date.now() - t < ms; await sleep(60)) if (await inside(page, () => !!globalThis.GM?.share?.card)) return true; return false; };
+const cardRows = (page) => inside(page, () => [...GM.share.card.root.querySelectorAll('li')].map((li) => ({ name: li.querySelector('b').textContent, what: li.querySelector('.s').textContent, why: li.querySelector('.why').textContent, on: li.querySelector('input').checked })));
+const change = (page, list) => inside(page, (l) => { for (const e of l) GM.sentry.add({ kind: 'part', name: 'Part', ...e }); return GM.sentry.settled(); }, list);
+const makeLink = (rig, host, edits, more = {}) => rig.page.evaluate(([h, e, m]) => GM.link.pack({ host: h, edits: e, ...m }), [host, edits, more]);
+// A page of ours to build links on, without going through the card.
+async function bench(rig) { rig.page = await rig.ctx.newPage(); await rig.page.goto(`chrome-extension://${rig.id}/src/ui/open.html`); await sleep(150); }
+async function openLink(rig, url, width) {
+  const p = await rig.ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => { if (/God Mode/.test(m.text())) p.errors.push(m.text()); });
+  if (width) await p.setViewportSize({ width, height: 720 });
+  await p.goto(url).catch(() => {}); await p.waitForURL(/open\.html/, { timeout: 5000 }).catch(() => {}); await sleep(250);
+  return p;
+}
+const goOn = async (p) => { await p.click('#go'); await p.waitForLoadState('load'); p._gm = null; await sleep(300); return cardUp(p); };
+const applied = async (p) => { for (let i = 0; i < 160; i++) { if (await inside(p, () => !GM.lens?.state && !!document.querySelector('god-mode-toast'))) return true; await sleep(60); } return false; };
+
+tests.send = async (rig, t) => {
+  await rig.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: CLUB });
+  const p = await visit(rig, `${CLUB}/?in`);
+  await lift(p);
+  ok(t, 'throws a part', await throwPart(p, '(p) => p.els.some((e) => e.id === "news")'));
+  await land(p); await sleep(300);
+  ok(t, 'the message after landing offers Share', await press(p, 'god-mode-toast', '[data-act=share]') && await cardUp(p));
+  await inside(p, () => GM.share.close());
+  await change(p, [
+    { op: 'hide', at: { sel: 'section[aria-label="Messages from Anna Petrova"]' }, name: 'Messages from Anna Petrova', kind: 'section' },
+    { op: 'hide', at: { sel: 'article:has(a[href*="/members/anna-petrova-88213"])' }, name: 'Anna', kind: 'card' },
+    { op: 'hide', at: { sel: 'nav[aria-label="Main navigation"]' }, name: 'Main navigation', kind: 'navigation' },
+    { op: 'hide', at: { sel: 'body > div > div:nth-of-type(3)', path: '/acme/secret-project' }, name: 'Budget 2027', kind: 'section' },
+    { op: 'hide', at: { sel: '#clock', path: '/games' }, name: 'Clock', kind: 'part' },
+    { op: 'place', at: { sel: '#table' }, name: 'Table', kind: 'section', to: { x: -300, y: 20, s: 1.1, rel: true }, box: [340, 120], wide: 1100 }]);
+  await lift(p);
+  ok(t, 'the lifted page has a Share button too', await press(p, 'god-mode-hud', '[data-act=share]'));
+  await letGo(p); ok(t, 'and it opens the card after landing', await cardUp(p));
+  const rows = await cardRows(p);
+  const off = rows.filter((x) => !x.on).map((x) => x.name).sort();
+  ok(t, 'what could give something away is left out until you say so, with the reason', JSON.stringify(off) === '["Anna","Budget 2027","Messages from Anna Petrova"]' && rows.filter((x) => !x.on).every((x) => x.why), rows.map((x) => [x.name, x.on, x.why]));
+  await press(p, 'god-mode-card', '[data-act=copy]');
+  const url = await p.evaluate(() => navigator.clipboard.readText());
+  ok(t, 'Copy link puts it on the clipboard', url.startsWith(`${HOME}#1.`), `${url.length} characters`);
+  await bench(rig);
+  const got = await rig.page.evaluate((u) => GM.link.unpack(new URL(u).hash), url);
+  const text = JSON.stringify(got);
+  ok(t, 'nothing private is inside', got.edits.length === 4 && !/anna|petrova|88213|secret|budget|acme|\?in/i.test(text) && got.path === '/', text);
+  ok(t, 'no names or labels are sent at all', !/Join our winter|"Table"|Clock"/.test(text));
+  // switching one on, and the exact page, are the sender's to choose
+  const i = rows.findIndex((x) => x.name === 'Anna');
+  await press(p, 'god-mode-card', `li:nth-child(${i + 1}) input`); await press(p, 'god-mode-card', '#deep');
+  ok(t, 'the card says which address goes along', await inside(p, () => GM.share.card.$('.page span').textContent) === 'The link will hold this address: chessclub.example/?in');
+  const url2 = await inside(p, () => GM.share.send.last());
+  const got2 = await rig.page.evaluate((u) => GM.link.unpack(new URL(u).hash), url2);
+  ok(t, 'and both are in then', got2.edits.length === 5 && got2.path === '/?in', got2.path);
+  await press(p, 'god-mode-card', '[data-act=close]');
+  ok(t, 'Close leaves nothing behind', await p.evaluate(() => !document.querySelector('god-mode-card')));
+  ok(t, 'no errors', p.errors.length === 0, p.errors);
+  await p.close();
+};
+
+tests.get = async (rig, t) => {
+  await bench(rig);
+  const url = await makeLink(rig, 'chessclub.example', [
+    { op: 'hide', at: { sel: '#promo' }, kind: 'section', box: [1400, 60] },
+    { op: 'hide', at: { sel: '#clock', path: '/games' }, kind: 'part' },
+    { op: 'place', at: { sel: '#table' }, kind: 'section', to: { x: -900, y: 0, s: 1, rel: true }, box: [330, 120], wide: 1400 }]);
+  // someone who has changes of their own on that site
+  const own = await visit(rig, CLUB);
+  await change(own, [{ op: 'hide', at: { sel: 'header nav' }, name: 'Navigation' }]); await sleep(200); await own.close();
+  const asked = []; rig.ctx.on('request', (r) => asked.push(r.url()));
+  const p = await openLink(rig, url, 1000);
+  ok(t, 'the link opens inside God Mode', p.url().startsWith(`chrome-extension://${rig.id}/src/ui/open.html#1.`));
+  ok(t, 'it names the site and what it does', (await p.textContent('#title')).includes('chessclub.example') && (await p.textContent('#text')) === 'It removes 2 things and moves or resizes 1.', await p.textContent('#text'));
+  ok(t, 'then the site opens with a card', await goOn(p) && p.url() === `${CLUB}/`);
+  await sleep(300);
+  ok(t, 'nothing has changed yet', await visible(p, '#promo') && (await edits(p)).length === 1);
+  const rows = await cardRows(p);
+  ok(t, 'it lists what is really on this page, in our words', rows.length === 3 && /Join our winter/.test(rows[0].name) && /^Table$/.test(rows[1].name) && /pages like \/games/.test(rows[2].what), rows);
+  ok(t, 'each part is marked on the page', await inside(p, () => GM.share.marks.root.querySelectorAll('g.num').length) === 2);
+  ok(t, 'and says your own change stays', (await inside(p, () => GM.share.card.$('.fine').textContent)).startsWith('Your own 1 change here stays.'));
+  const before = await p.evaluate(() => { const r = document.getElementById('table').getBoundingClientRect(); return [r.x, r.width]; });
+  await press(p, 'god-mode-card', '[data-act=use]');
+  let flew = false; for (let i = 0; i < 80 && !flew; i++) { flew = await inside(p, () => !!GM.lens?.state?.deal); await sleep(50); }
+  ok(t, 'Use it lifts the page and plays the changes', flew);
+  ok(t, 'then it lands by itself', await applied(p), await inside(p, () => { const L = GM.lens?.state; return L && [L.deal, L.closing, L.nodes?.length, performance.now()]; }));
+  ok(t, 'the parts are gone or moved', !(await visible(p, '#promo')) && !(await visible(p, 'header nav')));
+  const after = await p.evaluate(() => { const r = document.getElementById('table').getBoundingClientRect(); return [r.x, r.width, innerWidth]; });
+  // 900 px on a 1400 px layout is 604 on a 940 px one
+  ok(t, 'a moved part is refitted to this window', after[0] >= 7 && after[0] < before[0] - 500 && after[0] + after[1] <= after[2], [before, after]);
+  await p.evaluate(() => { location.href = '/games'; }); await sleep(600); p._gm = null;
+  ok(t, 'a change for another kind of page works there', !(await visible(p, '#clock')) && await visible(p, '#games'));
+  ok(t, 'and the card does not come back', !(await inside(p, () => !!GM.share?.card)));
+  await p.goto(CLUB); await sleep(500); p._gm = null;
+  ok(t, 'it all stays after a reload', !(await visible(p, '#promo')));
+  ok(t, 'nothing was asked of any server but the two sites', asked.every((u) => /^(https:\/\/(chessclub\.example|gazzycodes\.github\.io)\/|chrome-extension:|data:|blob:)/.test(u)) && !asked.some((u) => u.includes('#') && !u.startsWith('chrome')), [...new Set(asked.map((u) => new URL(u).origin))]);
+  // take back only what came with the link
+  await inside(p, () => GM.sentry.returnLink(GM.sentry.look.edits.find((e) => e.from).from)); await sleep(200);
+  ok(t, 'one step brings back all of it and keeps your own', await visible(p, '#promo') && !(await visible(p, 'header nav')) && (await edits(p)).length === 1);
+  // the same link once more, this time undone from the message
+  const q = await openLink(rig, url); await goOn(q); await press(q, 'god-mode-card', '[data-act=use]'); await applied(q);
+  await press(q, 'god-mode-toast', '[data-act=back]');
+  ok(t, 'so does Undo all in the message', await visible(q, '#promo') && (await edits(q)).length === 1);
+  await q.close();
+  const n = await openLink(rig, url); await goOn(n); await press(n, 'god-mode-card', '[data-act=no]'); await n.reload(); await sleep(500); n._gm = null;
+  ok(t, 'No thanks changes nothing and does not ask again', await visible(n, '#promo') && !(await inside(n, () => !!GM.share?.card)));
+  ok(t, 'no errors', p.errors.length + q.errors.length + n.errors.length === 0, [p.errors, q.errors, n.errors]);
+};
+
+tests.odd = async (rig, t) => {
+  await bench(rig);
+  // an address only you can open, and words of yours that a page turned into an id
+  const lan = await visit(rig, 'https://tasks.lan/'); await change(lan, [{ op: 'hide', at: { sel: '#promo' } }]); await inside(lan, () => GM.sentry.share()); await sleep(300);
+  ok(t, 'a site only you can open can’t be shared, and says so', !(await inside(lan, () => !!GM.share.card)) && await lan.evaluate(() => !!document.querySelector('god-mode-toast')));
+  await inside(lan, () => GM.sentry.clear()); await lan.close();
+  const ids = await visit(rig, CLUB); await inside(ids, () => { document.title = 'Willowbrook budget'; }); await change(ids, [{ op: 'hide', at: { sel: '#board-willowbrook' }, name: 'Board' }, { op: 'hide', at: { sel: '#masthead-xy' }, name: 'Board' }]); await inside(ids, () => GM.sentry.share()); await cardUp(ids);
+  const named = await cardRows(ids);
+  ok(t, 'an id made from words on your page is left out by default', named.filter((x) => !x.on && /board-willowbrook/.test(x.why)).length === 1 && named.filter((x) => x.on).length === 1, named);
+  await inside(ids, () => GM.sentry.clear()); await ids.close();
+  // a sender who is signed in, a friend who isn't
+  let url = await makeLink(rig, 'chessclub.example', [
+    { op: 'hide', at: { sel: '#login' }, kind: 'form' }, { op: 'hide', at: { sel: '#notice' }, kind: 'section' },
+    { op: 'hide', at: { sel: '.row > div:nth-of-type(1)', path: '/' }, kind: 'section', box: [440, 260] },
+    { op: 'hide', at: { sel: '.wrap' }, kind: 'section' }, { op: 'hide', at: { sel: '[class*="payment-warning"]' }, kind: 'ad' }, { op: 'hide', at: { sel: '#promo' }, kind: 'section' }]);
+  let p = await openLink(rig, url); await goOn(p); await sleep(300);
+  let rows = await cardRows(p);
+  const why = (re) => rows.some((x) => !x.on && re.test(x.why));
+  ok(t, 'a sign-in form is off, and says why', why(/sign-in or payment form/));
+  ok(t, 'a warning from the site is off', why(/warning from this site/));
+  ok(t, 'removing most of the page is off', why(/most of this page|sign-in|warning/) && rows.filter((x) => x.on).length === 1, rows.map((x) => [x.name, x.on, x.why]));
+  ok(t, 'a part found by its place that looks different is off', why(/may be the wrong part/));
+  ok(t, 'one it can’t show, with a worrying name, is off', why(/can’t show it to you/));
+  await press(p, 'god-mode-card', '[data-act=use]'); await applied(p);
+  ok(t, 'Use it takes only what is on', (await edits(p)).length === 1 && !(await visible(p, '#promo')) && await visible(p, '#login') && await visible(p, '#notice'));
+  await inside(p, () => GM.sentry.clear()); await p.close();
+  // it isn't there until you sign in
+  url = await makeLink(rig, 'chessclub.example', [{ op: 'hide', at: { sel: 'section[aria-label]' }, kind: 'section' }]);
+  p = await openLink(rig, url); await goOn(p); await sleep(200);
+  ok(t, 'says so when none of it is on the page yet', /sign in/.test(await inside(p, () => GM.share.card.$('header p').textContent)));
+  await p.click('button'); await sleep(700); p._gm = null;
+  ok(t, 'waits through signing in, then shows it', await cardUp(p) && /^Messages from Anna/.test((await cardRows(p))[0].name), await cardRows(p));
+  await press(p, 'god-mode-card', '[data-act=no]'); await p.close();
+  // another tab on the same site minds its own business
+  const other = await visit(rig, CLUB);
+  p = await openLink(rig, url); await goOn(p); await other.reload(); await sleep(600); other._gm = null;
+  ok(t, 'only the tab that opened the link shows it', !(await inside(other, () => !!GM.share?.card)));
+  await press(p, 'god-mode-card', '[data-act=no]'); await p.close(); await other.close();
+  // a page with its own modal dialog, and one with the strictest rules
+  p = await openLink(rig, await makeLink(rig, 'dialog.example', [{ op: 'hide', at: { sel: 'dialog', modal: true }, kind: 'pop-up' }])); await goOn(p); await sleep(200);
+  await press(p, 'god-mode-card', '[data-act=use]'); await applied(p); await p.click('#b', { timeout: 2000 }).catch(() => {});
+  ok(t, 'works over a page’s own modal dialog, and removes it', (await p.evaluate(() => window.__b)) === 1);
+  await p.close();
+  p = await openLink(rig, await makeLink(rig, 'strict.example', [{ op: 'hide', at: { sel: '#promo' }, kind: 'section' }])); await goOn(p); await sleep(200);
+  ok(t, 'works on a page with the strictest security rules', await press(p, 'god-mode-card', '[data-act=use]') && await applied(p) && !(await visible(p, '#promo')));
+  await p.close();
+  // holding the key while the card is up
+  p = await openLink(rig, url); await goOn(p); await lift(p);
+  ok(t, 'the card steps aside when you lift the page yourself', await inside(p, () => GM.share.card.box.getClientRects().length) === 0);
+  await land(p);
+  ok(t, 'and comes back after', await inside(p, () => GM.share.card.box.getClientRects().length) > 0);
+  await p.close();
+  // someone who installed it because of the link, with the link's page still open
+  const w = await rig.ctx.newPage(); await rig.sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+  await w.goto(HOME); await sleep(200);
+  ok(t, 'our page without a link stays a normal page', w.url() === HOME && (await w.textContent('#title')).startsWith('Hold one key'));
+  await w.evaluate((h) => { location.hash = h; }, url.split('#')[1]); for (let i = 0; i < 40 && !/open\.html/.test(w.url()); i++) await sleep(100);
+  ok(t, 'a link pasted into it opens in God Mode', /open\.html#1\./.test(w.url()));
+  await w.close();
+};
+
+// Opens a link without God Mode, installs it as the page says, and never touches the page again.
+tests.install = async (_rig, t) => {
+  const rig = await start({ ...SIZE, routes, bare: true });
+  try {
+    const p = await rig.ctx.newPage();
+    await p.goto(`${HOME}#1.q1bKULJSSs5ILS5OzilN0kutSMwtyElV0lFKVbKKrlYqVrJSUi4oys_NV9JRylayMqyNrQUA`); await sleep(400);
+    ok(t, 'without God Mode the page explains the link', (await p.textContent('#title')) === 'Someone sent you their own version of chessclub.example' && (await p.textContent('#text')).startsWith('It removes 1 thing.'));
+    ok(t, 'and offers the plain site as well', (await p.getAttribute('#plain', 'href')) === 'https://chessclub.example/');
+    await rig.install(); await sleep(2200);
+    ok(t, 'after installing, the open page carries on by itself', /open\.html#1\./.test(p.url()));
+    ok(t, 'and is in front of the lesson', (await p.evaluate(() => document.visibilityState)) === 'visible' && rig.ctx.pages().some((x) => /welcome/.test(x.url())));
+    ok(t, 'then it works like for anyone else', await goOn(p));
+  } finally { await rig.stop(); }
+};
+
+// Many changes in a row, faster than storage can answer, in two tabs at once.
+tests.rush = async (rig, t) => {
+  const a = await visit(rig, 'https://news.test/'), b = await visit(rig, 'https://news.test/');
+  const back = await inside(a, async () => {
+    let least = 0, back = 0; const n = () => GM.sentry.look.edits.length;
+    const eye = setInterval(() => { if (n() < least) back++; least = Math.max(least, n()); }, 1);
+    for (let i = 0; i < 40; i++) { GM.sentry.add({ op: 'hide', at: { sel: `#gone-${i}` }, name: 'x', kind: 'part' }); await new Promise((r) => setTimeout(r, i % 7)); }
+    await new Promise((r) => setTimeout(r, 500)); clearInterval(eye); return [back, n()];
+  });
+  ok(t, 'forty quick changes: none comes back for a moment, none is lost', back[0] === 0 && back[1] === 40, back);
+  await Promise.all([a, b].map((p, k) => inside(p, async (k) => { for (let i = 0; i < 10; i++) { GM.sentry.add({ op: 'hide', at: { sel: `#tab-${k}-${i}` }, name: 'x', kind: 'part' }); await new Promise((r) => setTimeout(r, 40)); } }, k))); await sleep(500);
+  const both = [await inside(a, () => GM.sentry.look.edits.length), await inside(b, () => GM.sentry.look.edits.length)];
+  ok(t, 'both tabs end up with the same changes', both[0] === both[1] && both[0] >= 50, both);
+  await inside(b, () => GM.sentry.clear()); await sleep(300);
+  ok(t, 'clearing in one tab clears the other', (await inside(a, () => GM.sentry.look.edits.length)) === 0);
+};
+
+tests.hostile = async (rig, t) => {
+  await bench(rig);
+  const raw = (o) => rig.page.evaluate(async (o) => { const b = new TextEncoder().encode(typeof o === 'string' ? o : JSON.stringify(o)); const z = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return GM.link.unpack('#1.' + btoa(String.fromCharCode(...z)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')); }, o);
+  const one = (e) => raw({ h: 'site.example', e: [e, { s: '#fine' }] });
+  const bad = ['a{}body{display:none', 'a}b', '@import url(//x.example/a.css);a', '@import "//x.example"', 'a[x="', 'a:not(', '*', 'html', 'body', ':root', 'a{background:url(//x.example)}', 'a/*', '</style><script>alert(1)</script>', 'a\\', '', 7, null, { a: 1 }, 'a'.repeat(5000), 'a;b', '::part(x){'];
+  const passed = [];
+  for (const s of bad) { const g = await one({ s }); if (!g || g.edits.length !== 1 || g.dropped !== 1) passed.push(s); }
+  ok(t, 'selectors that are more than a selector are thrown out, the rest of the link still works', passed.length === 0, passed);
+  const hosts = ['localhost', 'localhost:3000', '192.168.1.1', '127.1', '10.0.0.1', 'site.example:8080', 'site.example/path', 'user@site.example', 'router.lan', 'a b.com', 'javascript:alert(1)', '[::1]', 'site', '', null, 5, 'x.internal', 'evil.com#', '..com', 'SITE.example'];
+  const open = []; for (const h of hosts) if (await raw({ h, e: [{ s: '#a' }] })) open.push(h);
+  ok(t, 'only public sites by name', open.length === 0, open);
+  const paths = ['//evil.example', 'https://evil.example', '\\\\evil', 'javascript:1', '/a b', '/<script>', '../x', '/"x'];
+  const went = []; for (const p of paths) { const g = await raw({ h: 'site.example', p, e: [{ s: '#a' }] }); if (!g || g.path !== '/') went.push([p, g?.path]); }
+  ok(t, 'an odd address to open becomes the front page', went.length === 0, went);
+  ok(t, 'sizes are kept within reason', JSON.stringify((await one({ s: '#a', o: [1e9, -1e9, 99, 1], g: 'red;}body{display:none' })).edits[0].to) === JSON.stringify({ x: 5000, y: -5000, s: 6, rel: false, bg: 'red;}body{display:none' }));
+  const css = await rig.page.evaluate(() => { const l = GM.look.clean({ v: 1, edits: [{ op: 'place', at: { sel: '#a' }, to: { x: 1, y: 1, s: 1, bg: 'red;}body{display:none' } }, { op: 'place', at: { sel: '#b' }, to: { x: 1, y: 1, s: 1, bg: 'url(//x.example)' } }] }, 'x'); return GM.look.compile(l, '/').css; });
+  ok(t, 'and a colour that is more than a colour never reaches the page', !/red|url|display/.test(css), css);
+  const junk = ['', '#', '#1.', '#1.!!!', '#2.abcd', '#1.' + 'A'.repeat(30000), '#1.AAAA', 'null'];
+  const took = []; for (const c of junk) if (await rig.page.evaluate((c) => GM.link.unpack(c), c)) took.push(c.slice(0, 20));
+  ok(t, 'junk is not a link', took.length === 0 && !(await raw('null')) && !(await raw('[]')) && !(await raw({ h: 'site.example', e: [] })) && !(await raw({ h: 'site.example', e: Array(500).fill({ s: '#a' }) })), took);
+  const t0 = Date.now(); const bomb = await rig.page.evaluate(async () => { const z = new Uint8Array(await new Response(new Blob([new Uint8Array(12e6)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return GM.link.unpack('#1.' + btoa(String.fromCharCode(...z)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')); });
+  ok(t, 'a small link that unfolds into something huge is stopped', bomb === null && Date.now() - t0 < 3000);
+  // round trip of everything an edit can hold
+  const back = await rig.page.evaluate(async () => { const e = [{ op: 'hide', at: { sel: 'div[id^="gate-"]:has(a[href*="/shorts/"])', unlock: true, modal: true, path: '/r/*/comments' }, kind: 'pop-up', many: 4, box: [10, 20] }, { op: 'place', at: { sel: '.promo', in: ['x-app', 'x-side'] }, kind: 'ad', to: { x: -12, y: 340, s: 1.25, rel: true, bg: 'rgb(1, 2, 3)' }, wide: 900 }]; const u = await GM.link.pack({ host: 'site.example', www: true, path: '/watch?v=abc', edits: e }); return [u.length, await GM.link.unpack(new URL(u).hash)]; });
+  const [a, b] = back[1].edits;
+  ok(t, 'a good link comes back whole', back[1].www && back[1].path === '/watch?v=abc' && a.at.unlock && a.at.modal && a.at.path === '/r/*/comments' && a.many && b.at.in.length === 2 && b.to.s === 1.25 && b.to.bg === 'rgb(1, 2, 3)' && b.wide === 900, back);
+  ok(t, 'the public page reads links with the very same code', fs.readFileSync(path.join(ROOT, 'docs/link.js'), 'utf8') === fs.readFileSync(path.join(ROOT, 'src/link.js'), 'utf8'));
 };
 
 const names = (only.length ? only : Object.keys(tests)).filter((n) => tests[n]);

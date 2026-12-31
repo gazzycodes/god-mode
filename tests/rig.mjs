@@ -13,30 +13,34 @@ const PAGES = path.join(ROOT, 'tests/pages');
 const CHROME = process.env.CHROME || path.join(os.homedir(), 'chrome/chrome-linux64/chrome');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function start({ width = 1440, height = 860, scale = 1, routes = {}, args = [], ext = ROOT, profile, motion } = {}) {
+export async function start({ width = 1440, height = 860, scale = 1, routes = {}, args = [], ext = ROOT, profile, motion, bare } = {}) {
   const dir = profile || fs.mkdtempSync(path.join(os.tmpdir(), 'gm-'));
   // Chrome only runs unpacked extensions while developer mode is on, as it is for anyone who loads this one.
   if (!profile) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } })); }
   const ctx = await pw.chromium.launchPersistentContext(dir, {
     executablePath: CHROME, headless: false, viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion || 'no-preference',
-    args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars=false', ...args],
+    args: ['--headless=new', ...(bare ? ['--enable-unsafe-extension-debugging'] : [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`]), '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars=false', ...args],
     ignoreDefaultArgs: ['--disable-extensions', '--hide-scrollbars'],
   });
-  const type = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webm: 'video/webm', svg: 'image/svg+xml', png: 'image/png' };
+  const type = { mp4: 'video/mp4', jpg: 'image/jpeg', woff2: 'font/woff2', html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webm: 'video/webm', svg: 'image/svg+xml', png: 'image/png' };
   for (const [host, file] of Object.entries(routes)) {
     await ctx.route((u) => u.host === host, (r) => {
       const p = new URL(r.request().url()).pathname;
-      const local = path.join(PAGES, p);
       const spec = typeof file === 'string' ? { file } : file;
-      const f = p !== '/' && fs.existsSync(local) && fs.statSync(local).isFile() ? local : path.join(PAGES, spec.file);
+      const at = spec.dir ? path.join(ROOT, spec.dir) : PAGES;      // { dir, base }: a folder served under a path, like GitHub Pages
+      const local = path.join(at, spec.base ? p.replace(spec.base, '/') : p);
+      const f = p !== '/' && fs.existsSync(local) && fs.statSync(local).isFile() ? local : path.join(at, spec.file || 'index.html');
       r.fulfill({ body: fs.readFileSync(f), contentType: type[f.split('.').pop()], headers: spec.headers || {} });
     });
   }
+  const stop = async () => { await ctx.close(); if (!profile) fs.rmSync(dir, { recursive: true, force: true }); };
+  // bare: a Chrome without the extension, which can be installed later, like a person would.
+  if (bare) return { ctx, dir, stop, install: async () => (await ctx.browser().newBrowserCDPSession()).send('Extensions.loadUnpacked', { path: ext }) };
   let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 });
   await sleep(700);
   for (const p of ctx.pages()) if (p.url().includes('welcome')) await p.close().catch(() => {});
   const id = new URL(sw.url()).host;
-  return { ctx, sw, id, dir, stop: async () => { await ctx.close(); if (!profile) fs.rmSync(dir, { recursive: true, force: true }); } };
+  return { ctx, sw, id, dir, stop };
 }
 
 // Run code inside the extension's own world of a page, to look at its state.
